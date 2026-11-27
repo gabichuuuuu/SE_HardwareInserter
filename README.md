@@ -1,8 +1,8 @@
 # SE_HardwareInserter
 
-Solid Edge add-in that inserts fasteners and anchors (`.par` files) into the active assembly,
-capturing the diameter of a selected hole and automatically applying the matching geometric
-constraints.
+Solid Edge add-in that inserts fasteners and anchors (`.par` files) into the active assembly:
+it detects the holes of the feature or part you pick, offers the hardware that fits them and
+places it with the matching geometric constraints.
 
 *(Español más abajo / Spanish below)*
 
@@ -27,19 +27,53 @@ constraints.
 
 ## First use
 
-1. Click "Insert Hardware" to open the panel.
-2. Click **"Folder..."** and select the root folder containing your `.par` fastener files (they
+The panel is in Spanish; the labels below are the ones it shows.
+
+1. Click "Insertar Hardware" to open the panel.
+2. Click **"Carpeta..."** and select the root folder containing your `.par` fastener files (they
    can be organized into nested subfolders, reproduced recursively in the tree). This path is remembered for next
    time.
-3. In Solid Edge, Ctrl+click to select the inner cylindrical face of the hole where you want to
-   insert the fastener (and optionally its flat support face).
-4. Click **"Capture Hole"** — the detected diameter should be displayed. Verify the value looks
-   reasonable (this is the first real-world validation of the add-in's unit conversion).
-5. Select a `.par` file from the tree and click **"Insert"** (or double-click). If the "Apply
-   constraints" checkbox is checked, the add-in first tries automatic placement and then keeps the
-   grounded occurrence for guided face selection when needed. You can apply the selected faces,
-   keep it free, or cancel; closing the panel rolls back any pending occurrence. Unchecked, the file
-   is copied and SHA-256 verified asynchronously before COM insertion and is inserted freely.
+3. Choose what you will pick, **"Operación"** (a feature) or **"Pieza"** (a part), click
+   **"Detectar agujeros"** and click in Solid Edge: the wall of a hole takes every hole of that
+   feature, a part takes all its holes. Keep clicking to add more; right-click, Enter or Esc ends
+   the detection. The holes are listed by diameter and highlighted in the assembly. Holes that
+   already hold hardware (a shank axially related to the hole face) are skipped.
+4. Select a diameter in the list: the tree shows only the hardware that fits it. The nominal
+   diameter is read from the custom property `d` of each `.par`, and a part fits when it is
+   between 75 % of the hole diameter and the hole diameter. **"Mostrar toda la librería"** also
+   shows what does not fit or has no diameter property.
+5. Select the hardware and click **"Aceptar"** (or double-click it): one is placed in every hole
+   of the group, with a planar and an axial relation, and the add-in checks that the head ends
+   up against the support face. The head goes in from the counterbore side, from the only side
+   with a flat support face, or from the side facing the view; **"Invertir lado de entrada"**
+   reverses it. If the shank and seat faces cannot be told apart automatically, the first part
+   stays in the assembly and the panel asks for two clicks on it (shank cylinder, then seat
+   plane), which are reused for the remaining holes; you can also keep it free or cancel.
+   **"Insertar libre"** inserts the selected hardware without constraints. Closing the panel
+   rolls back a pending insertion. Every file is copied next to the assembly and SHA-256
+   verified before it is inserted.
+
+Known limits: only parts placed directly in the active assembly (not inside subassemblies);
+hardware needs a flat seat face, so countersunk screws can only be inserted free and a headless
+pin is seated by the end face you pick (it ends up standing on the hole); a tapped hole modelled
+at its tap-drill diameter is offered hardware for that smaller diameter (use "Mostrar toda la
+librería").
+
+### Default library folder and diameter property
+
+To start every user of a machine or company on the same library, create `defaults.json` next to
+the installed DLLs (`%LocalAppData%\SE_HardwareInserter\`):
+
+```json
+{
+  "defaultRootPath": "%USERPROFILE%\\<library path>\\Hardware",
+  "diameterPropertyNames": ["d"]
+}
+```
+
+Environment variables expand to each user's profile. A folder chosen with "Carpeta..." takes
+precedence; if it no longer exists, the `defaults.json` folder is used. `diameterPropertyNames`
+is optional and lists the custom properties that may hold the nominal diameter (default `d`).
 
 ## Troubleshooting
 
@@ -49,8 +83,9 @@ constraints.
   `dev/register-addin.ps1` manually from source.
 - **"Save the assembly before inserting hardware"**: the add-in needs the active assembly to
   already have a path on disk (save it first with Ctrl+S).
-- **Captured diameter looks wrong**: please report it — the unit conversion (meters→mm) isn't yet
-  validated against every document configuration.
+- **A fastener is missing from the tree**: it only lists what fits the selected hole. Files
+  without the diameter property, and cloud files that are not downloaded to the PC, have no known
+  diameter; tick "Mostrar toda la librería" to see them.
 - **Diagnostics**: daily logs are stored in `%LocalAppData%\SE_HardwareInserter\logs`, rotate at
   5 MB and are retained for 14 days.
 
@@ -98,9 +133,9 @@ generates the installer, and publishes it as a GitHub Release asset.
 
 # SE_HardwareInserter (Español)
 
-Add-in para Solid Edge que inserta tornillería y anchors (archivos `.par`) en un ensamblaje activo,
-capturando el diámetro de un agujero seleccionado y aplicando las restricciones geométricas
-correspondientes automáticamente.
+Add-in para Solid Edge que inserta tornillería y anchors (archivos `.par`) en un ensamblaje activo:
+detecta los agujeros de la operación o pieza que selecciones, ofrece el hardware que encaja y lo
+coloca con las restricciones geométricas correspondientes.
 
 ## Instalación (usuario final)
 
@@ -127,16 +162,47 @@ correspondientes automáticamente.
 2. Pulsa **"Carpeta..."** y selecciona la carpeta raíz donde tienes tus archivos `.par` de
    tornillería (las subcarpetas anidadas se reproducen recursivamente en el árbol). Esta
    ruta se recuerda para la próxima vez.
-3. En Solid Edge, selecciona con Ctrl+click la cara cilíndrica interior del agujero donde quieres
-   insertar el tornillo (y opcionalmente su cara plana de apoyo).
-4. Pulsa **"Capturar Agujero"** — debería mostrarse el diámetro detectado. Verifica que el valor
-   sea razonable (esta es la primera validación real de la conversión de unidades del add-in).
-5. Selecciona un archivo `.par` del árbol e pulsa **"Insertar"** (o doble clic). Si el checkbox
-   "Aplicar restricciones" está marcado, primero se intenta resolver automáticamente y, si hace
-   falta, se conserva la occurrence grounded para seleccionar de forma guiada el cilindro y el
-   apoyo. Después puedes aplicar las caras, conservar la pieza libre o cancelar; cerrar el panel
-   revierte cualquier inserción pendiente. Si lo desmarcas, la copia SHA-256 se prepara de forma
-   asíncrona antes de las llamadas COM y la pieza se inserta libre.
+3. Elige qué vas a seleccionar, **"Operación"** o **"Pieza"**, pulsa **"Detectar agujeros"** y haz
+   clic en Solid Edge: la pared de un agujero toma todos los agujeros de esa operación; una pieza,
+   todos los suyos. Puedes seguir haciendo clic para añadir más; clic derecho, Intro o Esc terminan
+   la detección. Los agujeros se listan por diámetro y se resaltan en el ensamblaje. Los que ya
+   tienen hardware (un vástago con relación axial a la cara del agujero) se omiten.
+4. Selecciona un diámetro de la lista: el árbol muestra solo el hardware que encaja. El diámetro
+   nominal se lee de la propiedad personalizada `d` de cada `.par`, y una pieza encaja si está
+   entre el 75 % del diámetro del agujero y ese diámetro. **"Mostrar toda la librería"** enseña
+   también lo que no encaja o no declara su diámetro.
+5. Selecciona el hardware y pulsa **"Aceptar"** (o doble clic): se coloca uno en cada agujero del
+   grupo, con relación plana y axial, y el add-in comprueba que la cabeza queda contra la cara de
+   apoyo. La cabeza entra por el lado del refrentado, por el único lado con cara plana de apoyo o
+   por el lado que mira la vista; **"Invertir lado de entrada"** lo cambia. Si no se distinguen
+   automáticamente el vástago y el asiento, la primera pieza se queda en el ensamblaje y el panel
+   pide dos clics sobre ella (cilindro del vástago y plano de asiento), que se reutilizan en el
+   resto de agujeros; también puedes conservarla libre o cancelar. **"Insertar libre"** inserta el
+   hardware elegido sin restricciones. Cerrar el panel revierte una inserción pendiente. Cada
+   archivo se copia junto al ensamblaje y se verifica por SHA-256 antes de insertarse.
+
+Límites conocidos: solo piezas colocadas directamente en el ensamblaje activo (no dentro de
+subconjuntos); el hardware necesita una cara plana de asiento, así que los tornillos avellanados
+solo pueden insertarse libres y un pasador sin cabeza se apoya por la cara del extremo que elijas
+(queda de pie sobre el agujero); a un agujero roscado modelado a diámetro de broca se le ofrece
+hardware de ese diámetro menor (usa "Mostrar toda la librería").
+
+### Carpeta de librería por defecto y propiedad de diámetro
+
+Para que todos los usuarios de un equipo o de una empresa arranquen con la misma librería, crea
+`defaults.json` junto a las DLL instaladas (`%LocalAppData%\SE_HardwareInserter\`):
+
+```json
+{
+  "defaultRootPath": "%USERPROFILE%\\<ruta de la librería>\\Hardware",
+  "diameterPropertyNames": ["d"]
+}
+```
+
+Las variables de entorno se expanden con el perfil de cada usuario. Si el usuario elige otra
+carpeta con «Carpeta...», prevalece la suya; si la suya deja de existir, se vuelve a la de
+`defaults.json`. `diameterPropertyNames` es opcional y enumera las propiedades personalizadas que
+pueden contener el diámetro nominal (por defecto `d`).
 
 ## Solución de problemas
 
@@ -146,8 +212,9 @@ correspondientes automáticamente.
   `dev/register-addin.ps1` desde el código fuente.
 - **"Guarde el ensamblaje antes de insertar hardware"**: el add-in necesita que el ensamblaje
   activo ya tenga una ruta en disco (guárdalo primero con Ctrl+S).
-- **Diámetro capturado no parece correcto**: repórtalo — la conversión de unidades (metros→mm) aún
-  no está validada contra todas las configuraciones de documento.
+- **Falta un tornillo en el árbol**: solo se lista lo que encaja en el agujero seleccionado. Los
+  archivos sin la propiedad de diámetro, y los de la nube que no están descargados en el PC, no
+  tienen diámetro conocido; marca "Mostrar toda la librería" para verlos.
 - **Diagnóstico**: los logs diarios se guardan en `%LocalAppData%\SE_HardwareInserter\logs`, rotan
   al alcanzar 5 MB y se conservan durante 14 días.
 
