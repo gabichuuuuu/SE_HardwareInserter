@@ -4,10 +4,12 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using SE_HardwareInserter.Core.Diagnostics;
+using SE_HardwareInserter.Core.Geometry;
 using SE_HardwareInserter.Core.Library;
 using SE_HardwareInserter.Core.Preferences;
 using SE_HardwareInserter.SolidEdge;
@@ -16,10 +18,10 @@ using SolidEdgeFramework;
 namespace SE_HardwareInserter.AddIn.UI
 {
     /// <summary>
-    /// Diálogo WPF no modal del add-in. Muestra el árbol de la librería de hardware (archivos
-    /// <c>.par</c> descubiertos en la carpeta raíz configurada), permite capturar la geometría del
-    /// agujero seleccionado en Solid Edge e insertar el hardware elegido como occurrence del
-    /// ensamblaje activo, con o sin restricciones según el checkbox.
+    /// Diálogo WPF no modal del add-in. «Detectar agujeros» activa en Solid Edge un comando de
+    /// selección que solo reconoce operaciones o piezas; los agujeros encontrados se agrupan por
+    /// diámetro, el árbol de la librería (archivos <c>.par</c> de la carpeta raíz) se reduce a lo
+    /// que encaja en el grupo elegido y «Aceptar» coloca ese hardware, restringido, en cada agujero.
     /// </summary>
     public partial class HardwarePickerWindow : System.Windows.Window
     {
@@ -32,7 +34,22 @@ namespace SE_HardwareInserter.AddIn.UI
         private IHardwareLibrary _library;
         private IHardwareLibrary? _pendingLibraryErrorSource;
         private Exception? _pendingLibraryError;
-        private CapturedHoleGeometry? _capturedHole;
+        private readonly List<DetectedHole> _holes = new List<DetectedHole>();
+        private readonly HoleHighlighter _highlighter = new HoleHighlighter();
+        private readonly Dictionary<string, DiameterEntry> _diameters =
+            new Dictionary<string, DiameterEntry>(StringComparer.OrdinalIgnoreCase);
+        private readonly IReadOnlyList<string> _diameterPropertyNames;
+        private LocateCommand? _locate;
+        private bool _locatingGuidedFaces;
+        private GuidedFacePicker? _guidedPicker;
+        private PlacementBatch? _batch;
+        private CapturedHoleGeometry? _pendingCapture;
+        private bool _diameterScanRunning;
+        private bool _diameterScanPending;
+        private bool _refreshingGroups;
+        private bool _closed;
+        private int _fittingCount;
+        private int _unknownDiameterCount;
         private InsertionSession? _pendingInsertion;
         private ISEApplicationEvents_Event? _applicationEvents;
         private bool _busy;
@@ -61,16 +78,22 @@ namespace SE_HardwareInserter.AddIn.UI
 
             InitializeComponent();
 
+            // La carpeta elegida por el usuario prevalece; si falta, se usa la de la instalación.
             var settings = _settingsStore.Load();
-            if (!string.IsNullOrWhiteSpace(settings.RootPath) && Directory.Exists(settings.RootPath))
+            var initialRoot = LibraryDefaults.ResolveInitialRoot(
+                settings.RootPath,
+                LibraryDefaults.ReadDefaultRootPath(LibraryDefaults.GetDefaultsFilePath()));
+            if (initialRoot != null)
             {
-                _library = new FileSystemFastenerLibrary(settings.RootPath);
+                _library = new FileSystemFastenerLibrary(initialRoot);
             }
             else
             {
                 _library = new EmptyLibrary();
             }
             RootPathBox.Text = _library.RootPath;
+            _diameterPropertyNames = LibraryDefaults.ReadDiameterPropertyNames(
+                LibraryDefaults.GetDefaultsFilePath());
 
             SubscribeLibrary(_library);
             SubscribeApplicationEvents();
@@ -99,7 +122,11 @@ namespace SE_HardwareInserter.AddIn.UI
         private void OnLibraryChanged(object sender, EventArgs e)
         {
             // El FileSystemWatcher dispara en un hilo de pool; marshalar al hilo UI de WPF.
-            Dispatcher.BeginInvoke(new Action(RefreshTree));
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                RefreshTree();
+                if (_holes.Count > 0) EnsureDiameterIndex();
+            }));
         }
 
         private void OnLibraryError(object sender, LibraryErrorEventArgs e)
@@ -147,10 +174,39 @@ namespace SE_HardwareInserter.AddIn.UI
         {
             var hadPreviousTree = LibraryTree.ItemsSource is IEnumerable<LibraryTreeNode>;
             var expandedFolders = CaptureExpandedFolders();
-            var items = _library.Items;
-            var filtered = string.IsNullOrEmpty(_filter)
-                ? items
-                : items.Where(i => i.RelativePath.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            var group = HoleGroupsList.SelectedItem as HoleGroupItem;
+            var onlyFitting = group != null && ShowAllCheckBox.IsChecked != true;
+            var filtered = new List<LibraryItem>();
+            _fittingCount = 0;
+            _unknownDiameterCount = 0;
+            foreach (var item in _library.Items)
+            {
+                if (!string.IsNullOrEmpty(_filter) &&
+                    item.RelativePath.IndexOf(_filter, StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+                if (group != null)
+                {
+                    var diameter = _diameters.TryGetValue(item.FullPath, out var entry)
+                        ? entry.DiameterMm
+                        : null;
+                    if (!diameter.HasValue)
+                    {
+                        _unknownDiameterCount++;
+                        if (onlyFitting) continue;
+                    }
+                    else if (HoleFit.Fits(group.DiameterMm, diameter.Value))
+                    {
+                        _fittingCount++;
+                    }
+                    else if (onlyFitting)
+                    {
+                        continue;
+                    }
+                }
+                filtered.Add(item);
+            }
 
             var root = new LibraryFolderBuilder(string.Empty);
             foreach (var item in filtered)
@@ -169,7 +225,7 @@ namespace SE_HardwareInserter.AddIn.UI
             LibraryTree.ItemsSource = root.CreateChildren(
                 _selectedRelativePath,
                 expandedFolders,
-                expandAll: !hadPreviousTree);
+                expandAll: !hadPreviousTree || onlyFitting);
             UpdateUiState();
         }
 
@@ -254,56 +310,660 @@ namespace SE_HardwareInserter.AddIn.UI
             UpdateUiState();
         }
 
-        private void ApplyConstraintsCheckBox_Click(object sender, RoutedEventArgs e)
+        private void ShowAllCheckBox_Click(object sender, RoutedEventArgs e)
         {
-            UpdateUiState();
+            RefreshTree();
         }
 
-        private void CaptureHoleButton_Click(object sender, RoutedEventArgs e)
+        private void HoleGroupsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_refreshingGroups) return;
+            OnHoleGroupChanged();
+            var fit = DescribeFit();
+            if (!_busy && _pendingInsertion == null && fit.Length > 0) StatusText.Text = fit;
+        }
+
+        private void ClearHolesButton_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _pendingInsertion != null) return;
+            ClearHoles();
+            StatusText.Text = "Lista de agujeros vaciada.";
+        }
 
-            CapturedHoleGeometry? replacement = null;
-            SetBusy(true);
+        private void DetectButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _pendingInsertion != null) return;
+            if (_locate != null)
+            {
+                StopLocate();
+                StatusText.Text = DescribeDetectionEnd();
+                return;
+            }
+
             try
             {
-                var capturedHole = _solidEdgeHelper.CaptureSelectedHoleGeometry(_solidEdgeApp);
-                replacement = capturedHole;
-                var previous = _capturedHole;
-                _capturedHole = capturedHole;
-                replacement = null;
-                previous?.Dispose();
-
-                var hasSupport = capturedHole.SupportReference != null;
-                HoleInfo.Text = hasSupport
-                    ? $"Agujero: Ø{capturedHole.DiameterMm:0.##} mm con apoyo"
-                    : $"Agujero: Ø{capturedHole.DiameterMm:0.##} mm sin apoyo";
-                StatusText.Text = hasSupport
-                    ? "Agujero y cara de apoyo capturados."
-                    : "Captura incompleta para restringir: seleccione también una cara plana de apoyo.";
+                // Exige un ensamblaje guardado antes de activar el comando en Solid Edge.
+                SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
+                var byPart = ScopePartRadio.IsChecked == true;
+                StartLocate(byPart ? LocateTarget.Part : LocateTarget.Face, guidedFaces: false);
+                StatusText.Text = byPart
+                    ? "Haga clic en las piezas con agujeros. Clic derecho o Intro para terminar."
+                    : "Haga clic en una cara de cada agujero; se toman los agujeros de su operación. " +
+                      "Clic derecho o Intro para terminar.";
             }
             catch (Exception ex)
             {
-                StatusText.Text = _capturedHole == null
-                    ? "Error al capturar: " + ex.Message
-                    : "Error al capturar; se conserva la captura anterior: " + ex.Message;
+                StopLocate();
+                StatusText.Text = "No se pudo iniciar la detección: " + ex.Message;
+            }
+        }
+
+        private void StartLocate(LocateTarget target, bool guidedFaces)
+        {
+            StopLocate();
+            var locate = LocateCommand.Start(_solidEdgeApp, target, _logger);
+            locate.Located += OnLocated;
+            locate.Finished += OnLocateFinished;
+            _locate = locate;
+            _locatingGuidedFaces = guidedFaces;
+            UpdateUiState();
+        }
+
+        private void StopLocate()
+        {
+            var locate = _locate;
+            _locate = null;
+            _locatingGuidedFaces = false;
+            if (locate != null)
+            {
+                locate.Located -= OnLocated;
+                locate.Finished -= OnLocateFinished;
+                locate.Dispose();
+            }
+            if (!_closed) UpdateUiState();
+        }
+
+        private void OnLocateFinished()
+        {
+            // Llega dentro de un callback COM: el comando se termina después de salir de él.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_locate == null) return;
+                var wasGuided = _locatingGuidedFaces;
+                StopLocate();
+                StatusText.Text = wasGuided
+                    ? "Selección de caras interrumpida. Pulse «Seleccionar caras» para continuar, o «Cancelar»."
+                    : DescribeDetectionEnd();
+            }));
+        }
+
+        private string DescribeDetectionEnd()
+        {
+            if (_holes.Count == 0) return "Detección terminada sin agujeros.";
+            var fit = DescribeFit();
+            return "Detección terminada: " + _holes.Count + " agujero(s). Elija el hardware y pulse «Aceptar»." +
+                (fit.Length > 0 ? " " + fit : string.Empty);
+        }
+
+        /// <summary>Recibe cada objeto localizado, dentro de un callback COM y en el hilo de la interfaz.</summary>
+        private void OnLocated(object located)
+        {
+            try
+            {
+                if (_locatingGuidedFaces)
+                {
+                    OnGuidedFaceLocated(located);
+                    return;
+                }
+                if (_busy || _pendingInsertion != null) return;
+
+                var found = _solidEdgeHelper.DetectHoles(_solidEdgeApp, located, out var occupied);
+                var occupiedNote = occupied > 0
+                    ? " " + occupied + " agujero(s) omitido(s) porque ya tienen hardware."
+                    : string.Empty;
+                if (found.Count == 0)
+                {
+                    StatusText.Text = occupied > 0
+                        ? "Todos esos agujeros (" + occupied + ") ya tienen hardware colocado."
+                        : ScopePartRadio.IsChecked == true
+                            ? "Esa pieza no tiene agujeros cilíndricos."
+                            : "Esa operación no contiene agujeros. Haga clic en la pared del agujero o use «Pieza».";
+                    return;
+                }
+
+                if (_holes.Count > 0 && !string.Equals(
+                        _holes[0].AssemblyFullName,
+                        found[0].AssemblyFullName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    ClearHoles();
+                }
+
+                var added = 0;
+                var firstDiameter = found[0].DiameterMm;
+                foreach (var hole in found)
+                {
+                    if (_holes.Any(existing => existing.Key == hole.Key))
+                    {
+                        hole.Dispose();
+                    }
+                    else
+                    {
+                        _holes.Add(hole);
+                        added++;
+                    }
+                }
+
+                RefreshHoleGroups(firstDiameter);
+                EnsureDiameterIndex();
+                var fit = DescribeFit();
+                StatusText.Text = (added == 0
+                        ? "Esos agujeros ya estaban en la lista."
+                        : added + " agujero(s) añadido(s).") +
+                    occupiedNote +
+                    (fit.Length > 0 ? " " + fit : string.Empty);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "No se detectaron agujeros: " + ex.Message;
+            }
+        }
+
+        private void RefreshHoleGroups(double? preferredDiameterMm)
+        {
+            var previous = (HoleGroupsList.SelectedItem as HoleGroupItem)?.DiameterMm;
+            var groups = _holes
+                .GroupBy(hole => Math.Round(hole.DiameterMm, 2))
+                .OrderBy(group => group.Key)
+                .Select(group => new HoleGroupItem(group.Key, group.ToList()))
+                .ToList();
+            var wanted = preferredDiameterMm ?? previous;
+
+            _refreshingGroups = true;
+            try
+            {
+                HoleGroupsList.ItemsSource = groups;
+                HoleGroupsList.SelectedItem =
+                    groups.FirstOrDefault(group =>
+                        wanted.HasValue && Math.Abs(group.DiameterMm - Math.Round(wanted.Value, 2)) < 0.005)
+                    ?? groups.FirstOrDefault();
             }
             finally
             {
-                replacement?.Dispose();
-                SetBusy(false);
+                _refreshingGroups = false;
             }
+            OnHoleGroupChanged();
+        }
+
+        private void OnHoleGroupChanged()
+        {
+            RefreshTree();
+            UpdateHighlight();
+        }
+
+        private void UpdateHighlight()
+        {
+            try
+            {
+                if (HoleGroupsList.SelectedItem is HoleGroupItem group)
+                {
+                    _highlighter.Show(_solidEdgeApp, group.Holes);
+                }
+                else
+                {
+                    _highlighter.Clear();
+                }
+            }
+            catch (Exception ex)
+            {
+                // El resaltado es solo una ayuda visual.
+                LogError(
+                    Guid.NewGuid().ToString("N"),
+                    "highlight",
+                    "No se pudo resaltar los agujeros detectados.",
+                    ex,
+                    "unavailable",
+                    "unavailable");
+            }
+        }
+
+        private void ClearHoles()
+        {
+            try
+            {
+                _highlighter.Clear();
+            }
+            catch (Exception)
+            {
+                // El documento puede estar cerrándose.
+            }
+
+            foreach (var hole in _holes) hole.Dispose();
+            _holes.Clear();
+            if (!_closed) RefreshHoleGroups(null);
+        }
+
+        private string DescribeFit()
+        {
+            if (!(HoleGroupsList.SelectedItem is HoleGroupItem group)) return string.Empty;
+            if (_diameterScanRunning) return "Leyendo el diámetro del hardware de la librería...";
+
+            var text = _fittingCount + " elemento(s) de la librería encajan en Ø" +
+                group.DiameterMm.ToString("0.##") + ".";
+            if (_unknownDiameterCount > 0)
+            {
+                text += " " + _unknownDiameterCount +
+                    " no declaran su diámetro (marque «Mostrar toda la librería» para verlos).";
+            }
+            return text;
+        }
+
+        /// <summary>
+        /// Lee en segundo plano el diámetro de los archivos de la librería que aún no se conocen o
+        /// han cambiado. Solo se usa cuando hay agujeros que filtrar; el resultado vive en memoria.
+        /// </summary>
+        private void EnsureDiameterIndex()
+        {
+            if (_closed) return;
+            if (_diameterScanRunning)
+            {
+                _diameterScanPending = true;
+                return;
+            }
+
+            var pending = _library.Items
+                .Select(item => new KeyValuePair<string, DiameterEntry?>(
+                    item.FullPath,
+                    _diameters.TryGetValue(item.FullPath, out var known) ? known : (DiameterEntry?)null))
+                .ToList();
+            if (pending.Count == 0) return;
+
+            var propertyNames = _diameterPropertyNames;
+            _diameterScanRunning = true;
+            _diameterScanPending = false;
+            var thread = new Thread(() =>
+            {
+                var results = new List<KeyValuePair<string, DiameterEntry>>();
+                foreach (var entry in pending)
+                {
+                    if (_closed) return;
+                    try
+                    {
+                        var file = new FileInfo(entry.Key);
+                        if (!file.Exists) continue;
+                        if (entry.Value.HasValue &&
+                            entry.Value.Value.LastWriteUtc == file.LastWriteTimeUtc &&
+                            entry.Value.Value.Length == file.Length)
+                        {
+                            continue;
+                        }
+
+                        var diameter = HardwarePropertyReader.TryReadNominalDiameterMm(entry.Key, propertyNames);
+                        results.Add(new KeyValuePair<string, DiameterEntry>(
+                            entry.Key,
+                            new DiameterEntry(file.LastWriteTimeUtc, file.Length, diameter)));
+                    }
+                    catch (Exception)
+                    {
+                        // Un archivo ilegible queda sin diámetro conocido; no interrumpe al resto.
+                    }
+                }
+
+                if (_closed) return;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    _diameterScanRunning = false;
+                    if (_closed) return;
+                    foreach (var result in results) _diameters[result.Key] = result.Value;
+                    RefreshTree();
+                    if (!_busy && _pendingInsertion == null && _holes.Count > 0)
+                    {
+                        var fit = DescribeFit();
+                        if (fit.Length > 0) StatusText.Text = fit;
+                    }
+                    if (_diameterScanPending) EnsureDiameterIndex();
+                }));
+            })
+            {
+                IsBackground = true,
+                Name = "SE_HardwareInserter diameter scan",
+            };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
         }
 
         private void LibraryTree_MouseDoubleClick(object sender, RoutedEventArgs e)
         {
-            if (InsertButton.IsEnabled)
+            if (AcceptButton.IsEnabled)
             {
-                InsertButton_Click(sender, e);
+                AcceptButton_Click(sender, e);
             }
         }
 
-        private async void InsertButton_Click(object sender, RoutedEventArgs e)
+        private async void AcceptButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _pendingInsertion != null) return;
+
+            var item = GetSelectedLibraryItem();
+            var group = HoleGroupsList.SelectedItem as HoleGroupItem;
+            if (item == null || group == null)
+            {
+                StatusText.Text = "Detecte agujeros y elija un elemento de la librería.";
+                return;
+            }
+
+            StopLocate();
+            var operationId = Guid.NewGuid().ToString("N");
+            var assemblyFullName = "unavailable";
+            SetBusy(true);
+            try
+            {
+                var identity = SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
+                assemblyFullName = identity.FullName;
+                var localCopy = await CopyToAssemblyAsync(item, operationId, identity);
+                if (localCopy == null) return;
+
+                _highlighter.Clear();
+                _batch = new PlacementBatch(
+                    item,
+                    localCopy.LocalPath,
+                    localCopy.Sha256,
+                    group.Holes,
+                    FlipSideCheckBox.IsChecked == true,
+                    operationId,
+                    identity.FullName);
+                ContinueBatch();
+            }
+            catch (Exception ex)
+            {
+                LogError(operationId, "insert", "Falló la colocación de hardware.", ex, assemblyFullName, "unavailable");
+                AbortBatch();
+                HandlePendingInsertionFailure(ex, "Error al colocar", assemblyFullName, "unavailable");
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        /// <summary>
+        /// Copia el hardware junto al ensamblaje fuera del hilo de Solid Edge. Devuelve null si la
+        /// ventana se cerró durante la copia; lanza si el ensamblaje activo cambió entretanto.
+        /// </summary>
+        private async Task<LocalHardwareCopy?> CopyToAssemblyAsync(
+            LibraryItem item,
+            string operationId,
+            AssemblyIdentity identity)
+        {
+            StatusText.Text = "Copiando y verificando el archivo de hardware...";
+            LogInfo(operationId, "copy", "Comienza la copia local de hardware.", identity.FullName, "unavailable");
+            _copyInProgress = true;
+            LocalHardwareCopy localCopy;
+            try
+            {
+                var assemblyDirectory = identity.Directory;
+                localCopy = await Task.Run(() =>
+                    _localHardwareCache.EnsureLocalCopy(assemblyDirectory, item));
+            }
+            finally
+            {
+                _copyInProgress = false;
+            }
+            LogInfo(operationId, "copy", "Copia local verificada.", identity.FullName, localCopy.Sha256);
+
+            if (_forceClosing || !IsLoaded)
+            {
+                LogInfo(
+                    operationId,
+                    "copy",
+                    "La ventana se cerró durante la copia; no se iniciará ninguna operación COM.",
+                    identity.FullName,
+                    localCopy.Sha256);
+                return null;
+            }
+
+            var current = SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
+            if (!string.Equals(current.Directory, identity.Directory, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(current.FullName, identity.FullName, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "El ensamblaje activo cambió durante la copia. No se insertó ningún elemento; vuelva a intentarlo en el ensamblaje actual.");
+            }
+            return localCopy;
+        }
+
+        /// <summary>
+        /// Coloca el hardware en los agujeros pendientes de la serie. Se detiene, con la inserción
+        /// provisional viva, cuando el hardware necesita que el usuario elija sus caras.
+        /// </summary>
+        private void ContinueBatch()
+        {
+            var batch = _batch;
+            if (batch == null) return;
+
+            while (batch.Remaining.Count > 0)
+            {
+                var hole = batch.Remaining.Peek();
+                var end = HoleSideSelector.Choose(
+                    hole.HasSupportAtMinimum,
+                    hole.HasSupportAtMaximum,
+                    hole.WiderAtMinimum,
+                    hole.WiderAtMaximum,
+                    SolidEdgeHelper.GetAxisTowardsViewer(_solidEdgeApp, hole),
+                    batch.Flip);
+                if (end == null)
+                {
+                    batch.Remaining.Dequeue();
+                    batch.WithoutSupport++;
+                    continue;
+                }
+
+                try
+                {
+                    _pendingCapture = _solidEdgeHelper.CreateCapture(_solidEdgeApp, hole, end.Value);
+                    var session = _solidEdgeHelper.BeginInsertion(
+                        _solidEdgeApp,
+                        batch.LocalPath,
+                        batch.NextOperationId());
+                    _pendingInsertion = session;
+                    _pendingCleanupOnly = false;
+
+                    if (batch.ManualFaces != null)
+                    {
+                        session.ApplyFaceConstraints(_pendingCapture, batch.ManualFaces);
+                    }
+                    else
+                    {
+                        var resolution = session.TryApplyAutomaticConstraints(_pendingCapture);
+                        if (resolution != AutomaticResolution.Resolved)
+                        {
+                            EnterGuidedSelection(resolution, session.LastAutomaticResolutionMessage);
+                            return;
+                        }
+                    }
+                    MarkCurrentHolePlaced(batch);
+                }
+                catch (Exception ex)
+                {
+                    LogError(
+                        batch.OperationId,
+                        "insert",
+                        "Falló la colocación en un agujero.",
+                        ex,
+                        batch.AssemblyFullName,
+                        batch.Sha256);
+                    var rollback = GetRollbackResult(ex);
+                    if (_pendingInsertion != null && rollback != null && !rollback.CleanupComplete)
+                    {
+                        AbortBatch();
+                        HandlePendingInsertionFailure(ex, "Error al colocar", batch.AssemblyFullName, batch.Sha256);
+                        return;
+                    }
+
+                    DisposePendingInsertion();
+                    batch.Remaining.Dequeue();
+                    batch.Failures.Add(
+                        ex is InsertionOperationException operation && operation.InnerException != null
+                            ? operation.InnerException.Message
+                            : ex.Message);
+                }
+            }
+
+            FinishBatch();
+        }
+
+        private void MarkCurrentHolePlaced(PlacementBatch batch)
+        {
+            CompletePendingInsertion();
+            var hole = batch.Remaining.Dequeue();
+            batch.Placed++;
+            _holes.Remove(hole);
+            hole.Dispose();
+        }
+
+        private void FinishBatch()
+        {
+            var batch = _batch;
+            _batch = null;
+            if (batch == null) return;
+
+            var text = "Colocados " + batch.Placed + " de " + batch.Total + ": " + batch.Item.Filename + ".";
+            if (batch.WithoutSupport > 0)
+            {
+                text += " " + batch.WithoutSupport + " sin cara plana de apoyo (no se colocan).";
+            }
+            if (batch.Failures.Count > 0)
+            {
+                text += " " + batch.Failures.Count + " con error: " + batch.Failures[0];
+            }
+            batch.Dispose();
+            _guidedPicker?.Dispose();
+            _guidedPicker = null;
+            RefreshHoleGroups(null);
+            StatusText.Text = text;
+        }
+
+        /// <summary>Abandona la serie en curso sin tocar la inserción provisional, si la hay.</summary>
+        private void AbortBatch()
+        {
+            var batch = _batch;
+            _batch = null;
+            batch?.Dispose();
+            _guidedPicker?.Dispose();
+            _guidedPicker = null;
+            if (batch != null && !_closed) RefreshHoleGroups(null);
+        }
+
+        private void EnterGuidedSelection(AutomaticResolution resolution, string details)
+        {
+            _guidedPicker?.Dispose();
+            _guidedPicker = new GuidedFacePicker();
+            var reason = resolution == AutomaticResolution.Ambiguous
+                ? "La geometría de este hardware es ambigua."
+                : "No se reconocieron el vástago y el asiento de este hardware.";
+            GuidedInstructionsText.Text =
+                reason + (string.IsNullOrWhiteSpace(details) ? string.Empty : " " + details) +
+                " Haga clic en Solid Edge sobre la cara cilíndrica del vástago y después sobre la cara " +
+                "plana de asiento de la pieza recién insertada. Se usarán las mismas caras en el resto de agujeros.";
+            try
+            {
+                StartLocate(LocateTarget.Face, guidedFaces: true);
+                StatusText.Text = "Esperando la cara cilíndrica del vástago...";
+            }
+            catch (Exception ex)
+            {
+                StopLocate();
+                StatusText.Text = "No se pudo activar la selección de caras: " + ex.Message +
+                    " Pulse «Seleccionar caras» para reintentar.";
+            }
+        }
+
+        private void OnGuidedFaceLocated(object located)
+        {
+            var session = _pendingInsertion;
+            var picker = _guidedPicker;
+            var batch = _batch;
+            if (_busy || session == null || picker == null || batch == null || _pendingCleanupOnly) return;
+
+            ManualScrewFaces? faces;
+            try
+            {
+                faces = picker.Offer(located, session);
+            }
+            catch (InvalidOperationException ex)
+            {
+                StatusText.Text = ex.Message;
+                return;
+            }
+
+            if (faces == null)
+            {
+                StatusText.Text = "Vástago seleccionado. Ahora haga clic en la cara plana de asiento.";
+                return;
+            }
+
+            batch.ManualFaces?.Dispose();
+            batch.ManualFaces = faces;
+            // Las restricciones se aplican fuera del callback COM del clic.
+            Dispatcher.BeginInvoke(new Action(ApplyManualFacesAndContinue));
+        }
+
+        private void ApplyManualFacesAndContinue()
+        {
+            var session = _pendingInsertion;
+            var batch = _batch;
+            var capture = _pendingCapture;
+            if (_busy || session == null || capture == null || batch?.ManualFaces == null) return;
+
+            StopLocate();
+            SetBusy(true);
+            try
+            {
+                session.ApplyFaceConstraints(capture, batch.ManualFaces);
+                MarkCurrentHolePlaced(batch);
+                ContinueBatch();
+            }
+            catch (Exception ex)
+            {
+                LogError(
+                    batch.OperationId,
+                    "guided",
+                    "Fallaron las restricciones con las caras elegidas a mano.",
+                    ex,
+                    batch.AssemblyFullName,
+                    batch.Sha256);
+                AbortBatch();
+                HandlePendingInsertionFailure(
+                    ex,
+                    "No se pudieron aplicar las restricciones",
+                    batch.AssemblyFullName,
+                    batch.Sha256);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private void PickFacesButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _pendingInsertion == null || _batch == null || _pendingCleanupOnly || _locate != null) return;
+
+            _guidedPicker?.Dispose();
+            _guidedPicker = new GuidedFacePicker();
+            try
+            {
+                StartLocate(LocateTarget.Face, guidedFaces: true);
+                StatusText.Text = "Esperando la cara cilíndrica del vástago...";
+            }
+            catch (Exception ex)
+            {
+                StopLocate();
+                StatusText.Text = "No se pudo activar la selección de caras: " + ex.Message;
+            }
+        }
+
+        private async void InsertFreeButton_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _pendingInsertion != null) return;
 
@@ -314,169 +974,33 @@ namespace SE_HardwareInserter.AddIn.UI
                 return;
             }
 
-            var applyConstraints = ApplyConstraintsCheckBox.IsChecked ?? true;
-            var capturedHole = _capturedHole;
-            if (applyConstraints && (capturedHole == null || capturedHole.SupportReference == null))
-            {
-                StatusText.Text =
-                    "Para aplicar restricciones, capture la cara cilíndrica del agujero y una cara plana de apoyo.";
-                return;
-            }
-
+            StopLocate();
             var operationId = Guid.NewGuid().ToString("N");
             var assemblyFullName = "unavailable";
             var sha256 = "unavailable";
             SetBusy(true);
             try
             {
-                var assemblyIdentity = SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
-                var assemblyDirectory = assemblyIdentity.Directory;
-                assemblyFullName = assemblyIdentity.FullName;
-
-                StatusText.Text = "Copiando y verificando el archivo de hardware...";
-                LogInfo(operationId, "copy", "Comienza la copia local de hardware.", assemblyFullName, sha256);
-                _copyInProgress = true;
-                LocalHardwareCopy localCopy;
-                try
-                {
-                    localCopy = await Task.Run(() =>
-                        _localHardwareCache.EnsureLocalCopy(assemblyDirectory, item));
-                }
-                finally
-                {
-                    _copyInProgress = false;
-                }
+                var identity = SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
+                assemblyFullName = identity.FullName;
+                var localCopy = await CopyToAssemblyAsync(item, operationId, identity);
+                if (localCopy == null) return;
                 sha256 = localCopy.Sha256;
-                LogInfo(operationId, "copy", "Copia local verificada.", assemblyFullName, sha256);
 
-                if (_forceClosing || !IsLoaded)
-                {
-                    LogInfo(
-                        operationId,
-                        "copy",
-                        "La ventana se cerró durante la copia; no se iniciará ninguna operación COM.",
-                        assemblyFullName,
-                        sha256);
-                    return;
-                }
-
-                var currentAssemblyIdentity = SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
-                if (!string.Equals(
-                        currentAssemblyIdentity.Directory,
-                        assemblyIdentity.Directory,
-                        StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(
-                        currentAssemblyIdentity.FullName,
-                        assemblyIdentity.FullName,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new InvalidOperationException(
-                        "El ensamblaje activo cambió durante la copia. No se insertó ningún elemento; vuelva a intentarlo en el ensamblaje actual.");
-                }
-
-                var localParPath = localCopy.LocalPath;
-
-                if (!applyConstraints)
-                {
-                    var freeSession = _solidEdgeHelper.BeginInsertion(
-                        _solidEdgeApp,
-                        localParPath,
-                        operationId);
-                    _pendingInsertion = freeSession;
-                    _pendingCleanupOnly = false;
-                    freeSession.CommitFree();
-                    CompletePendingInsertion();
-                    StatusText.Text = $"Insertado libremente: {item.Filename}.";
-                    return;
-                }
-
-                if (capturedHole == null)
-                {
-                    throw new InvalidOperationException("La captura del agujero ya no está disponible.");
-                }
-
-                var pendingInsertion = _solidEdgeHelper.BeginInsertion(
-                    _solidEdgeApp,
-                    localParPath,
-                    operationId);
-                _pendingInsertion = pendingInsertion;
+                var session = _solidEdgeHelper.BeginInsertion(_solidEdgeApp, localCopy.LocalPath, operationId);
+                _pendingInsertion = session;
                 _pendingCleanupOnly = false;
-                var resolution = pendingInsertion.TryApplyAutomaticConstraints(capturedHole);
-                if (resolution == AutomaticResolution.Resolved)
-                {
-                    CompletePendingInsertion();
-                    StatusText.Text = $"Insertado con restricciones: {item.Filename}.";
-                    return;
-                }
-
-                var resolutionLabel = resolution == AutomaticResolution.Ambiguous
-                    ? "La geometría del hardware es ambigua."
-                    : "La geometría del hardware no se pudo resolver automáticamente.";
-                var details = pendingInsertion.LastAutomaticResolutionMessage;
-                GuidedInstructionsText.Text =
-                    resolutionLabel + " Seleccione en Solid Edge primero la cara cilíndrica del vástago " +
-                    "y después la cara plana de apoyo; luego pulse 'Usar caras seleccionadas'.";
-                StatusText.Text = string.IsNullOrWhiteSpace(details)
-                    ? resolutionLabel + " La inserción provisional se conserva para selección guiada."
-                    : resolutionLabel + " " + details + " La inserción provisional se conserva para selección guiada.";
+                session.CommitFree();
+                CompletePendingInsertion();
+                StatusText.Text = "Insertado libremente: " + item.Filename + ".";
             }
             catch (Exception ex)
             {
-                LogError(operationId, "insert", "Falló la operación de inserción.", ex, assemblyFullName, sha256);
-                HandlePendingInsertionFailure(
-                    ex,
-                    "Error al insertar",
-                    assemblyFullName,
-                    sha256);
+                LogError(operationId, "insert", "Falló la inserción libre.", ex, assemblyFullName, sha256);
+                HandlePendingInsertionFailure(ex, "Error al insertar", assemblyFullName, sha256);
             }
             finally
             {
-                SetBusy(false);
-            }
-        }
-
-        private void UseSelectedFacesButton_Click(object sender, RoutedEventArgs e)
-        {
-            var pendingInsertion = _pendingInsertion;
-            if (_busy || pendingInsertion == null) return;
-
-            SetBusy(true);
-            GuidedScrewSelection? selection = null;
-            try
-            {
-                try
-                {
-                    selection = GuidedScrewSelection.Capture(_solidEdgeApp, pendingInsertion);
-                }
-                catch (Exception ex)
-                {
-                    StatusText.Text =
-                        "Selección guiada no válida: " + ex.Message + " La inserción provisional sigue pendiente.";
-                    return;
-                }
-
-                try
-                {
-                    pendingInsertion.ApplyGuidedConstraints(
-                        _capturedHole
-                            ?? throw new InvalidOperationException("La captura del agujero ya no está disponible."),
-                        selection.AxisReference,
-                        selection.SupportReference);
-                    CompletePendingInsertion();
-                    StatusText.Text = "Inserción confirmada con las caras seleccionadas.";
-                }
-                catch (Exception ex)
-                {
-                    HandlePendingInsertionFailure(
-                        ex,
-                        "No se pudieron aplicar las restricciones",
-                        pendingInsertion.AssemblyFullName,
-                        "unavailable");
-                }
-            }
-            finally
-            {
-                selection?.Dispose();
                 SetBusy(false);
             }
         }
@@ -486,15 +1010,18 @@ namespace SE_HardwareInserter.AddIn.UI
             var pendingInsertion = _pendingInsertion;
             if (_busy || pendingInsertion == null) return;
 
+            StopLocate();
             SetBusy(true);
             try
             {
                 pendingInsertion.CommitFree();
                 CompletePendingInsertion();
-                StatusText.Text = "Inserción provisional conservada como pieza libre.";
+                AbortBatch();
+                StatusText.Text = "Pieza conservada sin restricciones; el resto de agujeros sigue en la lista.";
             }
             catch (Exception ex)
             {
+                AbortBatch();
                 HandlePendingInsertionFailure(
                     ex,
                     "No se pudo conservar la inserción libre",
@@ -512,6 +1039,7 @@ namespace SE_HardwareInserter.AddIn.UI
             var pendingInsertion = _pendingInsertion;
             if (_busy || pendingInsertion == null) return;
 
+            StopLocate();
             SetBusy(true);
             try
             {
@@ -519,12 +1047,14 @@ namespace SE_HardwareInserter.AddIn.UI
                 if (rollback.CleanupComplete)
                 {
                     DisposePendingInsertion();
-                    StatusText.Text = "Inserción provisional cancelada y eliminada.";
+                    AbortBatch();
+                    StatusText.Text = "Colocación cancelada; la pieza provisional se eliminó.";
                 }
             }
             catch (Exception ex)
             {
                 _pendingCleanupOnly = true;
+                AbortBatch();
                 GuidedInstructionsText.Text =
                     "La occurrence provisional no pudo eliminarse. Pulse 'Cancelar' para reintentar " +
                     "o elimínela manualmente en Solid Edge antes de cerrar.";
@@ -552,17 +1082,23 @@ namespace SE_HardwareInserter.AddIn.UI
         private void CompletePendingInsertion()
         {
             var completed = _pendingInsertion;
+            var capture = _pendingCapture;
             _pendingInsertion = null;
+            _pendingCapture = null;
             _pendingCleanupOnly = false;
             completed?.Dispose();
+            capture?.Dispose();
         }
 
         private void DisposePendingInsertion()
         {
             var pending = _pendingInsertion;
+            var capture = _pendingCapture;
             _pendingInsertion = null;
+            _pendingCapture = null;
             _pendingCleanupOnly = false;
             pending?.Dispose();
+            capture?.Dispose();
         }
 
         private void HandlePendingInsertionFailure(
@@ -618,22 +1154,44 @@ namespace SE_HardwareInserter.AddIn.UI
         {
             var hasPendingInsertion = _pendingInsertion != null;
             var normalControlsEnabled = !_busy && !hasPendingInsertion;
-            var applyConstraints = ApplyConstraintsCheckBox.IsChecked ?? true;
-            var capturedHole = _capturedHole;
-            var hasCompleteCapture = capturedHole != null && capturedHole.SupportReference != null;
+            var detecting = _locate != null && !_locatingGuidedFaces;
+            var group = HoleGroupsList.SelectedItem as HoleGroupItem;
+            var item = GetSelectedLibraryItem();
 
             RootPathBox.IsEnabled = normalControlsEnabled;
             BrowseButton.IsEnabled = normalControlsEnabled;
             FilterBox.IsEnabled = normalControlsEnabled;
+            ShowAllCheckBox.IsEnabled = normalControlsEnabled;
             LibraryTree.IsEnabled = normalControlsEnabled;
-            CaptureHoleButton.IsEnabled = normalControlsEnabled;
-            ApplyConstraintsCheckBox.IsEnabled = normalControlsEnabled;
-            InsertButton.IsEnabled = normalControlsEnabled
-                && GetSelectedLibraryItem() != null
-                && (!applyConstraints || hasCompleteCapture);
+            DetectButton.IsEnabled = normalControlsEnabled;
+            DetectButton.Content = detecting ? "Terminar detección" : "Detectar agujeros";
+            ScopeFeatureRadio.IsEnabled = normalControlsEnabled && !detecting;
+            ScopePartRadio.IsEnabled = normalControlsEnabled && !detecting;
+            HoleGroupsList.IsEnabled = normalControlsEnabled;
+            FlipSideCheckBox.IsEnabled = normalControlsEnabled;
+            ClearHolesButton.IsEnabled = normalControlsEnabled && _holes.Count > 0;
+            AcceptButton.IsEnabled = normalControlsEnabled
+                && item != null
+                && group != null
+                && group.ConstrainableCount > 0;
+            InsertFreeButton.IsEnabled = normalControlsEnabled && item != null;
+
+            if (group == null)
+            {
+                SelectionInfo.Text = "Detecte agujeros para colocar con restricciones.";
+            }
+            else if (item == null)
+            {
+                SelectionInfo.Text = "Elija en el árbol qué colocar en " + group.ShortLabel + ".";
+            }
+            else
+            {
+                SelectionInfo.Text = item.Filename + " → " + group.ShortLabel;
+            }
 
             GuidedPanel.Visibility = hasPendingInsertion ? Visibility.Visible : Visibility.Collapsed;
-            UseSelectedFacesButton.IsEnabled = !_busy && hasPendingInsertion && !_pendingCleanupOnly;
+            PickFacesButton.IsEnabled = !_busy && hasPendingInsertion && !_pendingCleanupOnly
+                && _batch != null && _locate == null;
             KeepFreeButton.IsEnabled = !_busy && hasPendingInsertion && !_pendingCleanupOnly;
             CancelPendingButton.IsEnabled = !_busy && hasPendingInsertion;
         }
@@ -787,23 +1345,27 @@ namespace SE_HardwareInserter.AddIn.UI
         }
 
         /// <summary>
-        /// Libera la captura y revierte la inserción pendiente antes de que Solid Edge cierre su
-        /// documento. Retener esas Reference tras el cierre provoca un fallo de Solid Edge 2026 al
-        /// salir («The rollback event cannot allow saving…»), reproducido tres veces.
+        /// Libera los agujeros detectados y revierte la inserción pendiente antes de que Solid Edge
+        /// cierre su documento, para no retener objetos de un documento que ya no existe.
         /// </summary>
         private void OnBeforeDocumentClose(object theDocument)
         {
             try
             {
-                var capturedHole = _capturedHole;
-                if (theDocument == null || capturedHole == null || !capturedHole.BelongsTo(theDocument)) return;
+                if (theDocument == null) return;
 
-                // Una inserción pendiente siempre pertenece al ensamblaje de la captura.
+                var capture = _pendingCapture;
+                var affectsPending = capture != null && capture.BelongsTo(theDocument);
+                var affectsHoles = _holes.Count > 0
+                    && theDocument is SolidEdgeAssembly.AssemblyDocument assembly
+                    && string.Equals(assembly.FullName, _holes[0].AssemblyFullName, StringComparison.OrdinalIgnoreCase);
+                if (!affectsPending && !affectsHoles) return;
+
+                StopLocate();
+                AbortBatch();
                 DisposePendingInsertion();
-                _capturedHole = null;
-                capturedHole.Dispose();
-                HoleInfo.Text = "Agujero: no capturado";
-                StatusText.Text = "Se cerró el ensamblaje de la captura; vuelva a capturar el agujero.";
+                ClearHoles();
+                StatusText.Text = "Se cerró el ensamblaje de la detección; vuelva a detectar los agujeros.";
                 UpdateUiState();
             }
             catch (Exception ex)
@@ -811,7 +1373,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 LogError(
                     Guid.NewGuid().ToString("N"),
                     "document-close",
-                    "No se pudo liberar la captura al cerrar su documento.",
+                    "No se pudieron liberar los agujeros al cerrar su documento.",
                     ex,
                     "unavailable",
                     "unavailable");
@@ -820,10 +1382,13 @@ namespace SE_HardwareInserter.AddIn.UI
 
         protected override void OnClosed(EventArgs e)
         {
+            _closed = true;
             UnsubscribeApplicationEvents();
+            StopLocate();
+            AbortBatch();
             DisposePendingInsertion();
-            _capturedHole?.Dispose();
-            _capturedHole = null;
+            ClearHoles();
+            _highlighter.Dispose();
             UnsubscribeLibrary(_library);
             _library.Dispose();
             base.OnClosed(e);
@@ -895,6 +1460,123 @@ namespace SE_HardwareInserter.AddIn.UI
                 ["sha256"] = sha256,
                 ["solidEdgeVersion"] = solidEdgeVersion,
             };
+        }
+    }
+
+    /// <summary>Agujeros detectados del mismo diámetro, tal como se ofrecen en la lista.</summary>
+    public sealed class HoleGroupItem
+    {
+        public HoleGroupItem(double diameterMm, IReadOnlyList<DetectedHole> holes)
+        {
+            DiameterMm = diameterMm;
+            Holes = holes ?? throw new ArgumentNullException(nameof(holes));
+            ConstrainableCount = holes.Count(hole => hole.CanBeConstrained);
+
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            ShortLabel = string.Format(
+                culture,
+                "{0} agujero(s) Ø{1:0.##}",
+                ConstrainableCount,
+                diameterMm);
+            var details = new List<string>();
+            var counterbored = holes.Count(hole => hole.HasCounterbore);
+            if (counterbored > 0) details.Add(counterbored + " con refrentado");
+            var withoutSupport = holes.Count - ConstrainableCount;
+            if (withoutSupport > 0) details.Add(withoutSupport + " sin cara plana de apoyo");
+            Label = string.Format(culture, "Ø{0:0.##} mm — {1} agujero(s)", diameterMm, holes.Count)
+                + (details.Count > 0 ? " (" + string.Join(", ", details) + ")" : string.Empty);
+        }
+
+        public double DiameterMm { get; }
+
+        public IReadOnlyList<DetectedHole> Holes { get; }
+
+        /// <summary>Agujeros del grupo con cara de apoyo, que son los que se pueden restringir.</summary>
+        public int ConstrainableCount { get; }
+
+        public string Label { get; }
+
+        public string ShortLabel { get; }
+    }
+
+    /// <summary>Diámetro leído de un archivo de la librería y la versión del archivo de la que salió.</summary>
+    internal readonly struct DiameterEntry
+    {
+        public DiameterEntry(DateTime lastWriteUtc, long length, double? diameterMm)
+        {
+            LastWriteUtc = lastWriteUtc;
+            Length = length;
+            DiameterMm = diameterMm;
+        }
+
+        public DateTime LastWriteUtc { get; }
+
+        public long Length { get; }
+
+        /// <summary>Diámetro nominal, o null si el archivo no lo declara o no pudo leerse.</summary>
+        public double? DiameterMm { get; }
+    }
+
+    /// <summary>Colocación en curso de un mismo hardware en una serie de agujeros.</summary>
+    internal sealed class PlacementBatch : IDisposable
+    {
+        private int _sequence;
+
+        public PlacementBatch(
+            LibraryItem item,
+            string localPath,
+            string sha256,
+            IEnumerable<DetectedHole> holes,
+            bool flip,
+            string operationId,
+            string assemblyFullName)
+        {
+            Item = item;
+            LocalPath = localPath;
+            Sha256 = sha256;
+            Remaining = new Queue<DetectedHole>(holes);
+            Total = Remaining.Count;
+            Flip = flip;
+            OperationId = operationId;
+            AssemblyFullName = assemblyFullName;
+        }
+
+        public LibraryItem Item { get; }
+
+        public string LocalPath { get; }
+
+        public string Sha256 { get; }
+
+        public Queue<DetectedHole> Remaining { get; }
+
+        public int Total { get; }
+
+        public bool Flip { get; }
+
+        public string OperationId { get; }
+
+        public string AssemblyFullName { get; }
+
+        public int Placed { get; set; }
+
+        public int WithoutSupport { get; set; }
+
+        public List<string> Failures { get; } = new List<string>();
+
+        /// <summary>Caras elegidas a mano para este hardware; se reutilizan en el resto de agujeros.</summary>
+        public ManualScrewFaces? ManualFaces { get; set; }
+
+        /// <summary>Identificador de diagnóstico de la siguiente inserción de la serie.</summary>
+        public string NextOperationId()
+        {
+            _sequence++;
+            return OperationId + "-" + _sequence.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        public void Dispose()
+        {
+            ManualFaces?.Dispose();
+            ManualFaces = null;
         }
     }
 

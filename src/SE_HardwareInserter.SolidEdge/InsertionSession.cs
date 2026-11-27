@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SE_HardwareInserter.Core.Diagnostics;
+using SE_HardwareInserter.Core.Geometry;
 using SolidEdgeAssembly;
 using SolidEdgeFramework;
 using SolidEdgeGeometry;
@@ -162,7 +163,12 @@ namespace SE_HardwareInserter.SolidEdge
                         supportPoint = GeometryInterop.GetPointOnFace(resolution.HeadBottomFace);
                     }
 
-                    ApplyOwnedConstraints(hole, ref axisReference, ref supportReference, supportPoint);
+                    ApplyOwnedConstraints(
+                        hole,
+                        ref axisReference,
+                        ref supportReference,
+                        supportPoint,
+                        resolution.SeatOutwardNormal);
                     LogInfo("commit", "Inserción confirmada con restricciones automáticas.");
                     return AutomaticResolution.Resolved;
                 }
@@ -182,58 +188,32 @@ namespace SE_HardwareInserter.SolidEdge
         }
 
         /// <summary>
-        /// Valida sin modificar la inserción que las referencias guiadas tienen la geometría
-        /// requerida y pertenecen a la occurrence provisional. La aplicación posterior vuelve
-        /// a validarlas para evitar usar una selección que haya cambiado.
+        /// Aplica restricciones con las caras del hardware elegidas a mano. Las caras son prestadas
+        /// y pertenecen al archivo del hardware, así que sirven para cualquier occurrence suya.
         /// </summary>
-        public void ValidateGuidedReferences(
-            Reference screwAxisReference,
-            Reference screwSupportReference)
-        {
-            EnsureReady();
-            if (screwAxisReference == null) throw new ArgumentNullException(nameof(screwAxisReference));
-            if (screwSupportReference == null) throw new ArgumentNullException(nameof(screwSupportReference));
-
-            ValidateGuidedReference(screwAxisReference, expectCylinder: true);
-            ValidateGuidedReference(screwSupportReference, expectCylinder: false);
-        }
-
-        /// <summary>
-        /// Aplica restricciones a partir de referencias seleccionadas sobre la occurrence provisional.
-        /// Las referencias recibidas son prestadas; la sesión crea y posee sus propias referencias.
-        /// </summary>
-        public void ApplyGuidedConstraints(
-            CapturedHoleGeometry hole,
-            Reference screwAxisReference,
-            Reference? screwSupportReference)
+        public void ApplyFaceConstraints(CapturedHoleGeometry hole, ManualScrewFaces faces)
         {
             EnsureReady();
             ValidateHole(hole);
-            LogInfo("guided", "Comienza la aplicación de referencias seleccionadas.");
-            if (screwAxisReference == null) throw new ArgumentNullException(nameof(screwAxisReference));
-            if (hole.SupportReference != null && screwSupportReference == null)
-            {
-                throw new ArgumentNullException(
-                    nameof(screwSupportReference),
-                    "La captura contiene apoyo plano y requiere una referencia plana del hardware.");
-            }
+            if (faces == null) throw new ArgumentNullException(nameof(faces));
+            LogInfo("guided", "Comienza la aplicación de las caras elegidas a mano.");
 
             Reference? ownedAxis = null;
             Reference? ownedSupport = null;
             try
             {
-                ownedAxis = CloneGuidedReference(screwAxisReference, expectCylinder: true, out _);
+                ownedAxis = CreateOwnedReference(faces.AxisFace);
                 Array? supportPoint = null;
-                if (hole.SupportReference != null && screwSupportReference != null)
+                GeometryVector3? seatNormal = null;
+                if (hole.SupportReference != null)
                 {
-                    ownedSupport = CloneGuidedReference(
-                        screwSupportReference,
-                        expectCylinder: false,
-                        out supportPoint);
+                    ownedSupport = CreateOwnedReference(faces.SupportFace);
+                    supportPoint = GeometryInterop.GetPointOnFace(faces.SupportFace);
+                    seatNormal = faces.SeatOutwardNormal;
                 }
 
-                ApplyOwnedConstraints(hole, ref ownedAxis, ref ownedSupport, supportPoint);
-                LogInfo("commit", "Inserción confirmada con selección guiada.");
+                ApplyOwnedConstraints(hole, ref ownedAxis, ref ownedSupport, supportPoint, seatNormal);
+                LogInfo("commit", "Inserción confirmada con las caras elegidas a mano.");
             }
             catch (Exception ex)
             {
@@ -331,58 +311,11 @@ namespace SE_HardwareInserter.SolidEdge
             }
         }
 
-        private Reference CloneGuidedReference(
-            Reference borrowedReference,
-            bool expectCylinder,
-            out Array? point)
+        /// <summary>Comprueba que la referencia pertenece a la occurrence provisional de esta sesión.</summary>
+        internal void ValidateReferenceBelongsToOccurrence(Reference reference)
         {
-            ValidateReferenceBelongsToOccurrence(borrowedReference);
-            Face? face = null;
-            try
-            {
-                face = GeometryInterop.GetOwnedFace(borrowedReference);
-                if (expectCylinder)
-                {
-                    GeometryInterop.EnsureCylinder(face);
-                    point = null;
-                }
-                else
-                {
-                    GeometryInterop.EnsurePlane(face);
-                    point = GeometryInterop.GetPointOnFace(face);
-                }
-                return CreateOwnedReference(face);
-            }
-            finally
-            {
-                ComInterop.ReleaseOwned(ref face);
-            }
-        }
-
-        private void ValidateGuidedReference(Reference reference, bool expectCylinder)
-        {
-            ValidateReferenceBelongsToOccurrence(reference);
-            Face? face = null;
-            try
-            {
-                face = GeometryInterop.GetOwnedFace(reference);
-                if (expectCylinder)
-                {
-                    GeometryInterop.EnsureCylinder(face);
-                }
-                else
-                {
-                    GeometryInterop.EnsurePlane(face);
-                }
-            }
-            finally
-            {
-                ComInterop.ReleaseOwned(ref face);
-            }
-        }
-
-        private void ValidateReferenceBelongsToOccurrence(Reference reference)
-        {
+            if (reference == null) throw new ArgumentNullException(nameof(reference));
+            if (_disposed) throw new ObjectDisposedException(nameof(InsertionSession));
             object? topOccurrence = null;
             try
             {
@@ -390,7 +323,7 @@ namespace SE_HardwareInserter.SolidEdge
                 if (!ComInterop.HasSameIdentity(topOccurrence, Occurrence))
                 {
                     throw new InvalidOperationException(
-                        "La referencia guiada no pertenece a la occurrence provisional insertada.");
+                        "La cara seleccionada no pertenece al hardware recién insertado.");
                 }
             }
             finally
@@ -422,7 +355,8 @@ namespace SE_HardwareInserter.SolidEdge
             CapturedHoleGeometry hole,
             ref Reference? axisReference,
             ref Reference? supportReference,
-            Array? screwSupportPoint)
+            Array? screwSupportPoint,
+            GeometryVector3? screwSeatNormal)
         {
             if (axisReference == null) throw new ArgumentNullException(nameof(axisReference));
             _screwAxisReference = axisReference;
@@ -432,77 +366,144 @@ namespace SE_HardwareInserter.SolidEdge
 
             TryDeleteGroundRelation();
 
+            var holeSupportReference = hole.SupportReference;
+            if (holeSupportReference == null)
+            {
+                var axialFailure = AddAxialWithFlipRetry(hole);
+                if (axialFailure != null) throw axialFailure;
+                _axial!.FixedRotate = true;
+                _committed = true;
+                return;
+            }
+
+            if (_screwSupportReference == null || screwSupportPoint == null)
+            {
+                throw new InvalidOperationException("Faltan la referencia o el punto de apoyo del hardware.");
+            }
+            var holeSupportPoint = hole.SupportPoint
+                ?? throw new InvalidOperationException("La captura no conserva el punto de apoyo.");
+
+            // El plano se aplica primero porque es el que fija el sentido del tornillo. En SE 2026
+            // NormalsAligned=true es el que deja la cabeza contra el apoyo con estas caras; como el
+            // sentido depende de cómo estén parametrizadas, decide la comprobación posterior del
+            // asiento y el otro valor queda de reserva.
+            InvalidOperationException? failure = null;
+            foreach (var normalsAligned in new[] { true, false })
+            {
+                failure = TryConstrain(
+                    hole,
+                    holeSupportReference,
+                    screwSupportPoint,
+                    holeSupportPoint,
+                    normalsAligned,
+                    screwSeatNormal);
+                if (failure == null)
+                {
+                    _axial!.FixedRotate = true;
+                    _committed = true;
+                    return;
+                }
+                DeleteOwnedRelations();
+            }
+            throw failure!;
+        }
+
+        private InvalidOperationException? TryConstrain(
+            CapturedHoleGeometry hole,
+            Reference holeSupportReference,
+            Array screwSupportPoint,
+            Array holeSupportPoint,
+            bool normalsAligned,
+            GeometryVector3? screwSeatNormal)
+        {
+            var screwPoint = (Array)screwSupportPoint.Clone();
+            var holePoint = (Array)holeSupportPoint.Clone();
+            _planar = Relations.AddPlanar(
+                _screwSupportReference,
+                holeSupportReference,
+                NormalsAligned: normalsAligned,
+                ref screwPoint,
+                ref holePoint);
+            _planarDeleted = false;
+            if (!IsSolved(_planar))
+            {
+                return CreateUnsolvedException("planar", _planar.Status, _planar.DetailedStatus);
+            }
+
+            var axialFailure = AddAxialWithFlipRetry(hole);
+            if (axialFailure != null) return axialFailure;
+            if (!IsSolved(_planar))
+            {
+                return CreateUnsolvedException("planar", _planar.Status, _planar.DetailedStatus);
+            }
+            return CheckSeatOrientation(hole, screwSeatNormal);
+        }
+
+        private InvalidOperationException? AddAxialWithFlipRetry(CapturedHoleGeometry hole)
+        {
             _axial = Relations.AddAxial(
                 _screwAxisReference,
                 hole.AxisReference,
                 NormalsAligned: false);
+            _axialDeleted = false;
             if (!IsSolved(_axial))
             {
                 _axial.Flip();
             }
-            if (!IsSolved(_axial))
-            {
-                throw CreateUnsolvedException("axial", _axial.Status, _axial.DetailedStatus);
-            }
-
-            var holeSupportReference = hole.SupportReference;
-            if (holeSupportReference != null)
-            {
-                if (_screwSupportReference == null || screwSupportPoint == null)
-                {
-                    throw new InvalidOperationException("Faltan la referencia o el punto de apoyo del hardware.");
-                }
-
-                var holeSupportPoint = hole.SupportPoint
-                    ?? throw new InvalidOperationException("La captura no conserva el punto de apoyo.");
-                AddPlanarWithOrientationRetry(
-                    _screwSupportReference,
-                    holeSupportReference,
-                    screwSupportPoint,
-                    holeSupportPoint);
-            }
-
-            if (!IsSolved(_axial))
-            {
-                throw CreateUnsolvedException("axial", _axial.Status, _axial.DetailedStatus);
-            }
-            _axial.FixedRotate = true;
-            _committed = true;
+            return IsSolved(_axial)
+                ? null
+                : CreateUnsolvedException("axial", _axial.Status, _axial.DetailedStatus);
         }
 
-        private void AddPlanarWithOrientationRetry(
-            Reference screwSupport,
-            Reference holeSupport,
-            Array screwPoint,
-            Array holePoint)
+        /// <summary>
+        /// Comprueba, con la posición ya resuelta, que el asiento del hardware mira contra la cara
+        /// de apoyo del agujero. Devuelve null solo si se comprobó y es correcto: una posición que
+        /// no puede comprobarse no se conserva, porque la cabeza podría quedar enterrada.
+        /// </summary>
+        private InvalidOperationException? CheckSeatOrientation(
+            CapturedHoleGeometry hole,
+            GeometryVector3? screwSeatNormal)
         {
-            var firstScrewPoint = (Array)screwPoint.Clone();
-            var firstHolePoint = (Array)holePoint.Clone();
-            _planar = Relations.AddPlanar(
-                screwSupport,
-                holeSupport,
-                NormalsAligned: true,
-                ref firstScrewPoint,
-                ref firstHolePoint);
-            if (IsSolved(_planar)) return;
-
-            _planar.Delete();
-            _planarDeleted = true;
-            ComInterop.ReleaseOwned(ref _planar);
-
-            var retryScrewPoint = (Array)screwPoint.Clone();
-            var retryHolePoint = (Array)holePoint.Clone();
-            _planar = Relations.AddPlanar(
-                screwSupport,
-                holeSupport,
-                NormalsAligned: false,
-                ref retryScrewPoint,
-                ref retryHolePoint);
-            _planarDeleted = false;
-            if (!IsSolved(_planar))
+            var holeNormal = hole.SupportOutwardNormal;
+            if (!holeNormal.HasValue || !screwSeatNormal.HasValue)
             {
-                throw CreateUnsolvedException("planar", _planar.Status, _planar.DetailedStatus);
+                return CreateUncheckedOrientationException();
             }
+            if (!FaceGeometryReader.TryReadMatrix(Occurrence, out var matrix))
+            {
+                return CreateUncheckedOrientationException();
+            }
+
+            var seat = FaceGeometryReader.TransformDirection(matrix, screwSeatNormal.Value);
+            if (!seat.IsFinite || seat.Length <= 1e-9) return CreateUncheckedOrientationException();
+
+            var alignment = GeometryVector3.Dot(seat.Normalize(), holeNormal.Value);
+            LogInfo(
+                "orientation",
+                "Sentido del asiento respecto a la cara de apoyo.",
+                new Dictionary<string, string>
+                {
+                    ["dot"] = alignment.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture),
+                });
+            return alignment <= -0.99
+                ? null
+                : new InvalidOperationException(
+                    "El hardware quedó con la cabeza hacia dentro del agujero; no se conserva esa posición.");
+        }
+
+        private static InvalidOperationException CreateUncheckedOrientationException() =>
+            new InvalidOperationException(
+                "No se pudo comprobar hacia dónde queda la cabeza del hardware; no se conserva esa posición.");
+
+        private void DeleteOwnedRelations()
+        {
+            if (_axial != null && !_axialDeleted) _axial.Delete();
+            ComInterop.ReleaseOwned(ref _axial);
+            _axialDeleted = false;
+
+            if (_planar != null && !_planarDeleted) _planar.Delete();
+            ComInterop.ReleaseOwned(ref _planar);
+            _planarDeleted = false;
         }
 
         private bool TryDeleteGroundRelation()

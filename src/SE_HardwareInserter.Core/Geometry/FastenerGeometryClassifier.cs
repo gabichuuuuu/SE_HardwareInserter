@@ -19,94 +19,110 @@ namespace SE_HardwareInserter.Core.Geometry
 
         public double Z { get; }
 
-        internal bool IsFinite =>
+        /// <summary>True si las tres componentes son números finitos.</summary>
+        public bool IsFinite =>
             IsFiniteValue(X) && IsFiniteValue(Y) && IsFiniteValue(Z);
 
-        internal double Length => Math.Sqrt((X * X) + (Y * Y) + (Z * Z));
+        /// <summary>Módulo del vector.</summary>
+        public double Length => Math.Sqrt((X * X) + (Y * Y) + (Z * Z));
 
-        internal GeometryVector3 Normalize()
+        /// <summary>Vector unitario con la misma dirección; el módulo debe ser distinto de cero.</summary>
+        public GeometryVector3 Normalize()
         {
             var length = Length;
             return new GeometryVector3(X / length, Y / length, Z / length);
         }
 
-        internal static double Dot(GeometryVector3 first, GeometryVector3 second) =>
+        /// <summary>Producto escalar.</summary>
+        public static double Dot(GeometryVector3 first, GeometryVector3 second) =>
             (first.X * second.X) + (first.Y * second.Y) + (first.Z * second.Z);
+
+        /// <summary>Diferencia <paramref name="first"/> − <paramref name="second"/>.</summary>
+        public static GeometryVector3 Subtract(GeometryVector3 first, GeometryVector3 second) =>
+            new GeometryVector3(first.X - second.X, first.Y - second.Y, first.Z - second.Z);
+
+        /// <summary>Punto <paramref name="origin"/> desplazado <paramref name="distance"/> según <paramref name="direction"/>.</summary>
+        public static GeometryVector3 Along(GeometryVector3 origin, GeometryVector3 direction, double distance) =>
+            new GeometryVector3(
+                origin.X + (direction.X * distance),
+                origin.Y + (direction.Y * distance),
+                origin.Z + (direction.Z * distance));
 
         private static bool IsFiniteValue(double value) =>
             !double.IsNaN(value) && !double.IsInfinity(value);
     }
 
-    /// <summary>Descripción administrada de una cara cilíndrica candidata.</summary>
+    /// <summary>
+    /// Cara cilíndrica descrita sin COM. La extensión axial son las posiciones de sus dos extremos
+    /// medidas a lo largo de <see cref="Axis"/> desde <see cref="AxisPoint"/>, que es un punto
+    /// cualquiera del eje: Solid Edge no sitúa el punto base del cilindro en un extremo de la cara.
+    /// </summary>
     public sealed class CylinderFaceDescriptor
     {
         public CylinderFaceDescriptor(
             int sourceIndex,
             double radiusMm,
-            double areaMm2,
             GeometryVector3 axis,
-            GeometryVector3? basePoint)
+            GeometryVector3? axisPoint,
+            double? extentStartMm,
+            double? extentEndMm,
+            bool? isOuter)
         {
             SourceIndex = sourceIndex;
             RadiusMm = radiusMm;
-            AreaMm2 = areaMm2;
             Axis = axis;
-            BasePoint = basePoint;
+            AxisPoint = axisPoint;
+            ExtentStartMm = extentStartMm;
+            ExtentEndMm = extentEndMm;
+            IsOuter = isOuter;
         }
 
         public int SourceIndex { get; }
 
         public double RadiusMm { get; }
 
-        public double AreaMm2 { get; }
-
         public GeometryVector3 Axis { get; }
 
-        public GeometryVector3? BasePoint { get; }
+        public GeometryVector3? AxisPoint { get; }
+
+        public double? ExtentStartMm { get; }
+
+        public double? ExtentEndMm { get; }
+
+        /// <summary>
+        /// True si el material queda dentro del cilindro (vástago), false si es la pared de un
+        /// agujero y null si no pudo determinarse.
+        /// </summary>
+        public bool? IsOuter { get; }
     }
 
-    /// <summary>Descripción administrada de una cara plana candidata.</summary>
+    /// <summary>Cara plana descrita sin COM, con su normal exterior al material.</summary>
     public sealed class PlaneFaceDescriptor
     {
         public PlaneFaceDescriptor(
             int sourceIndex,
-            double areaMm2,
-            GeometryVector3 normal,
-            GeometryVector3? rootPoint)
-            : this(sourceIndex, areaMm2, normal, rootPoint, loopCount: null)
-        {
-        }
-
-        public PlaneFaceDescriptor(
-            int sourceIndex,
-            double areaMm2,
-            GeometryVector3 normal,
-            GeometryVector3? rootPoint,
+            GeometryVector3 outwardNormal,
+            GeometryVector3? point,
             int? loopCount)
         {
             SourceIndex = sourceIndex;
-            AreaMm2 = areaMm2;
-            Normal = normal;
-            RootPoint = rootPoint;
+            OutwardNormal = outwardNormal;
+            Point = point;
             LoopCount = loopCount;
         }
 
-        /// <summary>
-        /// Número de contornos de la cara, o null si no se conoce. Un asiento rodea el vástago y
-        /// tiene al menos dos (exterior e interior); la punta del vástago es un disco con uno.
-        /// </summary>
-        public int? LoopCount { get; }
-
         public int SourceIndex { get; }
 
-        public double AreaMm2 { get; }
+        public GeometryVector3 OutwardNormal { get; }
 
-        public GeometryVector3 Normal { get; }
+        /// <summary>Un punto del plano, o null si no pudo leerse.</summary>
+        public GeometryVector3? Point { get; }
 
-        public GeometryVector3? RootPoint { get; }
+        /// <summary>Número de contornos de la cara; un asiento rodea el vástago y tiene al menos dos.</summary>
+        public int? LoopCount { get; }
     }
 
-    /// <summary>Estado de la clasificación geométrica pura.</summary>
+    /// <summary>Estado de la clasificación geométrica automática.</summary>
     public enum FastenerGeometryStatus
     {
         Unsupported,
@@ -114,18 +130,20 @@ namespace SE_HardwareInserter.Core.Geometry
         Resolved,
     }
 
-    /// <summary>Resultado puro que identifica los índices de la mejor pareja compatible.</summary>
+    /// <summary>Pareja vástago/asiento elegida, o el motivo por el que no se eligió ninguna.</summary>
     public sealed class FastenerGeometryClassification
     {
         internal FastenerGeometryClassification(
             FastenerGeometryStatus status,
             int cylinderSourceIndex,
             int planeSourceIndex,
+            double shankDiameterMm,
             string message)
         {
             Status = status;
             CylinderSourceIndex = cylinderSourceIndex;
             PlaneSourceIndex = planeSourceIndex;
+            ShankDiameterMm = shankDiameterMm;
             Message = message;
         }
 
@@ -135,23 +153,26 @@ namespace SE_HardwareInserter.Core.Geometry
 
         public int PlaneSourceIndex { get; }
 
+        /// <summary>Diámetro del vástago elegido; cero si no se resolvió.</summary>
+        public double ShankDiameterMm { get; }
+
         public string Message { get; }
     }
 
-    /// <summary>Clasificador conservador y determinista de eje y asiento de un elemento de fijación.</summary>
-    /// <remarks>
-    /// La proximidad supone que los puntos base/root recibidos describen extremos útiles de las
-    /// superficies recortadas. El adaptador COM debe validar esta heurística con piezas reales en
-    /// cada release; estos cálculos puros no demuestran por sí solos esa correspondencia geométrica.
-    /// </remarks>
+    /// <summary>
+    /// Identifica el vástago y el asiento bajo cabeza de un tornillo a partir de sus caras.
+    /// El vástago puede estar partido en varias caras coaxiales (rosca, moleteado); el asiento es
+    /// la cara plana anular situada en un extremo del vástago y orientada hacia él. Sin una pareja
+    /// inequívoca no se elige ninguna cara.
+    /// </summary>
     public sealed class FastenerGeometryClassifier
     {
-        private const double DiameterToleranceMm = 0.05;
-        private const double MinimumDiameterRatio = 0.75;
         private const double MinimumDominanceRatio = 1.25;
-        private const double MaximumParallelAngleRadians = Math.PI / 180.0;        private static readonly double MinimumParallelDot = Math.Cos(MaximumParallelAngleRadians);
+        private const double CoaxialDistanceToleranceMm = 0.01;
+        private const double RadiusToleranceMm = 0.005;
+        private const double MaximumParallelAngleRadians = Math.PI / 180.0;
+        private static readonly double MinimumParallelDot = Math.Cos(MaximumParallelAngleRadians);
 
-        /// <summary>Clasifica las parejas cilindro/plano sin acceder a objetos COM.</summary>
         public FastenerGeometryClassification Classify(
             double holeDiameterMm,
             IReadOnlyList<CylinderFaceDescriptor> cylinders,
@@ -164,195 +185,274 @@ namespace SE_HardwareInserter.Core.Geometry
             if (cylinders == null) throw new ArgumentNullException(nameof(cylinders));
             if (planes == null) throw new ArgumentNullException(nameof(planes));
 
-            var pairs = new List<CandidatePair>();
-            var hasUnverifiedPair = false;
+            var hasUnverified = false;
+            var groups = new List<ShankGroup>();
             foreach (var cylinder in cylinders)
             {
-                if (!TryDescribeCylinder(cylinder, holeDiameterMm, out var axis, out var diameter, out var length))
+                if (!IsShankCandidate(cylinder, holeDiameterMm)) continue;
+
+                var axis = cylinder.Axis.Normalize();
+                if (!cylinder.AxisPoint.HasValue || !cylinder.AxisPoint.Value.IsFinite ||
+                    !cylinder.ExtentStartMm.HasValue || !cylinder.ExtentEndMm.HasValue ||
+                    !IsFinite(cylinder.ExtentStartMm.Value) || !IsFinite(cylinder.ExtentEndMm.Value))
                 {
+                    // Sin extensión no puede demostrarse qué plano queda en su extremo.
+                    if (HasParallelPlane(axis, planes)) hasUnverified = true;
                     continue;
                 }
 
-                foreach (var plane in planes)
+                var start = GeometryVector3.Along(cylinder.AxisPoint.Value, axis, cylinder.ExtentStartMm.Value);
+                var end = GeometryVector3.Along(cylinder.AxisPoint.Value, axis, cylinder.ExtentEndMm.Value);
+                var group = FindGroup(groups, cylinder.RadiusMm, axis, start);
+                if (group == null)
                 {
-                    var compatibility = TryScorePair(
-                        cylinder,
-                        axis,
-                        diameter,
-                        length,
-                        plane,
-                        holeDiameterMm,
-                        out var score);
-                    if (compatibility == PairCompatibility.Unverified)
-                    {
-                        hasUnverifiedPair = true;
-                        continue;
-                    }
-                    if (compatibility == PairCompatibility.Incompatible)
-                    {
-                        continue;
-                    }
-
-                    pairs.Add(new CandidatePair(cylinder.SourceIndex, plane.SourceIndex, score));
+                    group = new ShankGroup(cylinder.RadiusMm, axis, start);
+                    groups.Add(group);
                 }
+                group.Add(cylinder.SourceIndex, start, end);
             }
 
-            if (pairs.Count == 0)
+            var resolved = new List<GroupCandidate>();
+            var hasTwoEndedGroup = false;
+            foreach (var group in groups)
             {
-                if (hasUnverifiedPair)
+                var candidate = FindSeat(group, planes, holeDiameterMm, ref hasUnverified, out var twoEnded);
+                if (twoEnded) hasTwoEndedGroup = true;
+                if (candidate != null) resolved.Add(candidate);
+            }
+
+            if (resolved.Count == 0)
+            {
+                if (hasTwoEndedGroup)
                 {
-                    return new FastenerGeometryClassification(
+                    return Unresolved(
                         FastenerGeometryStatus.Ambiguous,
-                        -1,
-                        -1,
-                        "Hay candidatos compatibles, pero faltan puntos para demostrar que el plano está en un extremo del cilindro.");
+                        "El vástago tiene caras de apoyo en sus dos extremos; use selección guiada.");
                 }
-                return new FastenerGeometryClassification(
+                if (hasUnverified)
+                {
+                    return Unresolved(
+                        FastenerGeometryStatus.Ambiguous,
+                        "Hay candidatos compatibles, pero faltan datos para demostrar qué plano es el asiento.");
+                }
+                return Unresolved(
                     FastenerGeometryStatus.Unsupported,
-                    -1,
-                    -1,
-                    "No hay una pareja cilindro/plano compatible con el diámetro y la orientación del agujero.");
+                    "No hay un vástago compatible con el diámetro del agujero y una cara de asiento en su extremo.");
             }
 
-            if (hasUnverifiedPair)
+            if (hasUnverified || hasTwoEndedGroup)
             {
-                return new FastenerGeometryClassification(
+                return Unresolved(
                     FastenerGeometryStatus.Ambiguous,
-                    -1,
-                    -1,
-                    "Hay una pareja válida y otros candidatos cuya proximidad no puede demostrarse; use selección guiada.");
+                    "Hay una pareja válida y otros candidatos que no pueden descartarse; use selección guiada.");
             }
 
-            pairs.Sort((first, second) => second.Score.CompareTo(first.Score));
-            var best = pairs[0];
-            if (pairs.Count > 1 && best.Score < pairs[1].Score * MinimumDominanceRatio)
+            resolved.Sort((first, second) => second.Score.CompareTo(first.Score));
+            var best = resolved[0];
+            if (resolved.Count > 1 && best.Score < resolved[1].Score * MinimumDominanceRatio)
             {
-                return new FastenerGeometryClassification(
+                return Unresolved(
                     FastenerGeometryStatus.Ambiguous,
-                    -1,
-                    -1,
-                    "Hay varias parejas geométricas compatibles sin una dominante inequívoca; use selección guiada.");
+                    "Hay varios vástagos compatibles sin uno dominante inequívoco; use selección guiada.");
             }
 
             return new FastenerGeometryClassification(
                 FastenerGeometryStatus.Resolved,
                 best.CylinderSourceIndex,
                 best.PlaneSourceIndex,
-                "El eje y el asiento forman una pareja compatible dominante.");
+                best.DiameterMm,
+                "El vástago y el asiento forman una pareja compatible dominante.");
         }
 
-        private static bool TryDescribeCylinder(
-            CylinderFaceDescriptor cylinder,
-            double holeDiameterMm,
-            out GeometryVector3 normalizedAxis,
-            out double diameterMm,
-            out double estimatedLengthMm)
+        private static FastenerGeometryClassification Unresolved(FastenerGeometryStatus status, string message) =>
+            new FastenerGeometryClassification(status, -1, -1, 0, message);
+
+        private static bool IsShankCandidate(CylinderFaceDescriptor cylinder, double holeDiameterMm)
         {
-            normalizedAxis = default;
-            diameterMm = 0;
-            estimatedLengthMm = 0;
             if (cylinder == null ||
+                cylinder.IsOuter == false ||
                 !IsPositiveFinite(cylinder.RadiusMm) ||
-                !IsPositiveFinite(cylinder.AreaMm2) ||
                 !cylinder.Axis.IsFinite ||
                 cylinder.Axis.Length <= 1e-9)
             {
                 return false;
             }
-
-            diameterMm = cylinder.RadiusMm * 2.0;
-            if (diameterMm < holeDiameterMm * MinimumDiameterRatio ||
-                diameterMm > holeDiameterMm + DiameterToleranceMm)
-            {
-                return false;
-            }
-
-            estimatedLengthMm = cylinder.AreaMm2 / (2.0 * Math.PI * cylinder.RadiusMm);
-            if (!IsPositiveFinite(estimatedLengthMm))
-            {
-                return false;
-            }
-
-            normalizedAxis = cylinder.Axis.Normalize();
-            return true;
+            return HoleFit.Fits(holeDiameterMm, cylinder.RadiusMm * 2.0);
         }
 
-        private static PairCompatibility TryScorePair(
-            CylinderFaceDescriptor cylinder,
-            GeometryVector3 normalizedAxis,
-            double diameterMm,
-            double estimatedLengthMm,
-            PlaneFaceDescriptor plane,
-            double holeDiameterMm,
-            out double score)
+        private static bool HasParallelPlane(GeometryVector3 axis, IReadOnlyList<PlaneFaceDescriptor> planes)
         {
-            score = 0;
-            if (plane == null ||
-                !IsPositiveFinite(plane.AreaMm2) ||
-                !plane.Normal.IsFinite ||
-                plane.Normal.Length <= 1e-9)
+            foreach (var plane in planes)
             {
-                return PairCompatibility.Incompatible;
+                if (IsParallel(axis, plane)) return true;
             }
+            return false;
+        }
 
-            var normalizedNormal = plane.Normal.Normalize();
-            var parallelDot = Math.Abs(GeometryVector3.Dot(normalizedAxis, normalizedNormal));
-            if (parallelDot < MinimumParallelDot)
+        private static bool IsParallel(GeometryVector3 axis, PlaneFaceDescriptor plane)
+        {
+            if (plane == null || !plane.OutwardNormal.IsFinite || plane.OutwardNormal.Length <= 1e-9)
             {
-                return PairCompatibility.Incompatible;
+                return false;
             }
+            var dot = Math.Abs(GeometryVector3.Dot(axis, plane.OutwardNormal.Normalize()));
+            return dot >= MinimumParallelDot;
+        }
 
-            if (!cylinder.BasePoint.HasValue || !plane.RootPoint.HasValue ||
-                !cylinder.BasePoint.Value.IsFinite || !plane.RootPoint.Value.IsFinite)
+        private static ShankGroup? FindGroup(
+            List<ShankGroup> groups,
+            double radiusMm,
+            GeometryVector3 axis,
+            GeometryVector3 pointOnAxis)
+        {
+            foreach (var group in groups)
             {
-                return PairCompatibility.Unverified;
+                if (Math.Abs(group.RadiusMm - radiusMm) > RadiusToleranceMm) continue;
+                if (Math.Abs(GeometryVector3.Dot(group.Axis, axis)) < MinimumParallelDot) continue;
+
+                var delta = GeometryVector3.Subtract(pointOnAxis, group.Origin);
+                var along = GeometryVector3.Dot(delta, group.Axis);
+                var radial = GeometryVector3.Along(delta, group.Axis, -along);
+                if (radial.Length <= CoaxialDistanceToleranceMm) return group;
             }
+            return null;
+        }
 
-            // Un asiento rodea el vástago (contorno interior). La punta es un disco de un solo
-            // contorno y no puede apoyar sobre la pieza agujereada. El área no discrimina: con el
-            // dw mínimo de ISO 4017 desde M12 la corona de apoyo es menor que la sección.
-            if (plane.LoopCount.HasValue && plane.LoopCount.Value < 2)
-            {
-                return PairCompatibility.Incompatible;
-            }
+        private static GroupCandidate? FindSeat(
+            ShankGroup group,
+            IReadOnlyList<PlaneFaceDescriptor> planes,
+            double holeDiameterMm,
+            ref bool hasUnverified,
+            out bool twoEnded)
+        {
+            twoEnded = false;
+            var diameterMm = group.RadiusMm * 2.0;
+            var middle = (group.Minimum + group.Maximum) / 2.0;
+            // Radio de acuerdo bajo cabeza y cara de arandela: el asiento queda cerca del extremo.
+            var tolerance = Math.Max(0.5, diameterMm * 0.15);
 
-            var proximityScore = 0.0;
+            PlaneFaceDescriptor? atMinimum = null;
+            PlaneFaceDescriptor? atMaximum = null;
+            var positionAtMinimum = 0.0;
+            var positionAtMaximum = 0.0;
+            foreach (var plane in planes)
             {
-                // Solid Edge 2026 puede situar el punto base en cualquiera de los dos extremos y
-                // orientar el eje hacia fuera del material: el otro extremo queda a ±longitud.
-                var delta = Subtract(plane.RootPoint.Value, cylinder.BasePoint.Value);
-                var projectedDistance = Math.Abs(GeometryVector3.Dot(delta, normalizedAxis));
-                var distanceToEnd = Math.Min(
-                    projectedDistance,
-                    Math.Abs(projectedDistance - estimatedLengthMm));
-                var allowedDistance = Math.Max(0.25, Math.Min(1.0, estimatedLengthMm * 0.10));
-                if (distanceToEnd > allowedDistance)
+                if (!IsParallel(group.Axis, plane)) continue;
+                if (!plane.Point.HasValue || !plane.Point.Value.IsFinite)
                 {
-                    return PairCompatibility.Incompatible;
+                    hasUnverified = true;
+                    continue;
                 }
-                proximityScore = 1.0 - (distanceToEnd / allowedDistance);
+
+                var position = GeometryVector3.Dot(
+                    GeometryVector3.Subtract(plane.Point.Value, group.Origin),
+                    group.Axis);
+                var nearMinimum = Math.Abs(position - group.Minimum) <= Math.Abs(position - group.Maximum);
+                var distance = Math.Abs(position - (nearMinimum ? group.Minimum : group.Maximum));
+                if (distance > tolerance) continue;
+
+                // El asiento mira hacia el vástago; la punta y la cara superior de la cabeza, hacia fuera.
+                var towardsShank = middle - position;
+                var facing = GeometryVector3.Dot(plane.OutwardNormal.Normalize(), group.Axis) * towardsShank;
+                if (facing <= 0) continue;
+
+                if (plane.LoopCount.HasValue && plane.LoopCount.Value < 2) continue;
+                if (!plane.LoopCount.HasValue)
+                {
+                    hasUnverified = true;
+                    continue;
+                }
+
+                // Entre varias caras del mismo extremo apoya la que más sobresale hacia el vástago.
+                if (nearMinimum)
+                {
+                    if (atMinimum == null || position > positionAtMinimum)
+                    {
+                        atMinimum = plane;
+                        positionAtMinimum = position;
+                    }
+                }
+                else if (atMaximum == null || position < positionAtMaximum)
+                {
+                    atMaximum = plane;
+                    positionAtMaximum = position;
+                }
             }
 
+            if (atMinimum != null && atMaximum != null)
+            {
+                twoEnded = true;
+                return null;
+            }
+
+            var seat = atMinimum ?? atMaximum;
+            if (seat == null) return null;
+
+            var seatDistance = atMinimum != null
+                ? Math.Abs(positionAtMinimum - group.Minimum)
+                : Math.Abs(positionAtMaximum - group.Maximum);
             var diameterError = Math.Abs(holeDiameterMm - diameterMm);
             var diameterScore = 1.0 - Math.Min(1.0, diameterError / holeDiameterMm);
-            var slenderness = estimatedLengthMm / Math.Max(diameterMm, 0.001);
+            var slenderness = (group.Maximum - group.Minimum) / Math.Max(diameterMm, 0.001);
             var lengthScore = slenderness / (1.0 + slenderness);
-            score = (4.0 * diameterScore) + (2.0 * lengthScore) + (3.0 * proximityScore);
-            return PairCompatibility.Compatible;
+            var proximityScore = 1.0 - (seatDistance / tolerance);
+            var score = (4.0 * diameterScore) + (2.0 * lengthScore) + (3.0 * proximityScore);
+            return new GroupCandidate(group.LongestMemberIndex, seat.SourceIndex, diameterMm, score);
         }
 
-        private static GeometryVector3 Subtract(GeometryVector3 first, GeometryVector3 second) =>
-            new GeometryVector3(first.X - second.X, first.Y - second.Y, first.Z - second.Z);
+        private static bool IsFinite(double value) =>
+            !double.IsNaN(value) && !double.IsInfinity(value);
 
-        private static bool IsPositiveFinite(double value) =>
-            value > 0 && !double.IsNaN(value) && !double.IsInfinity(value);
+        private static bool IsPositiveFinite(double value) => value > 0 && IsFinite(value);
 
-        private sealed class CandidatePair
+        /// <summary>Caras coaxiales del mismo radio tratadas como un único vástago.</summary>
+        private sealed class ShankGroup
         {
-            public CandidatePair(int cylinderSourceIndex, int planeSourceIndex, double score)
+            private double _longestLength = -1;
+
+            public ShankGroup(double radiusMm, GeometryVector3 axis, GeometryVector3 origin)
+            {
+                RadiusMm = radiusMm;
+                Axis = axis;
+                Origin = origin;
+                Minimum = double.MaxValue;
+                Maximum = double.MinValue;
+            }
+
+            public double RadiusMm { get; }
+
+            public GeometryVector3 Axis { get; }
+
+            public GeometryVector3 Origin { get; }
+
+            public double Minimum { get; private set; }
+
+            public double Maximum { get; private set; }
+
+            public int LongestMemberIndex { get; private set; }
+
+            public void Add(int sourceIndex, GeometryVector3 start, GeometryVector3 end)
+            {
+                var first = GeometryVector3.Dot(GeometryVector3.Subtract(start, Origin), Axis);
+                var second = GeometryVector3.Dot(GeometryVector3.Subtract(end, Origin), Axis);
+                Minimum = Math.Min(Minimum, Math.Min(first, second));
+                Maximum = Math.Max(Maximum, Math.Max(first, second));
+                var length = Math.Abs(second - first);
+                if (length > _longestLength)
+                {
+                    _longestLength = length;
+                    LongestMemberIndex = sourceIndex;
+                }
+            }
+        }
+
+        private sealed class GroupCandidate
+        {
+            public GroupCandidate(int cylinderSourceIndex, int planeSourceIndex, double diameterMm, double score)
             {
                 CylinderSourceIndex = cylinderSourceIndex;
                 PlaneSourceIndex = planeSourceIndex;
+                DiameterMm = diameterMm;
                 Score = score;
             }
 
@@ -360,14 +460,9 @@ namespace SE_HardwareInserter.Core.Geometry
 
             public int PlaneSourceIndex { get; }
 
-            public double Score { get; }
-        }
+            public double DiameterMm { get; }
 
-        private enum PairCompatibility
-        {
-            Incompatible,
-            Unverified,
-            Compatible,
+            public double Score { get; }
         }
     }
 }

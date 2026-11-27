@@ -1,4 +1,5 @@
 using System;
+using SE_HardwareInserter.Core.Geometry;
 using SolidEdgeAssembly;
 using SolidEdgeGeometry;
 
@@ -23,8 +24,12 @@ namespace SE_HardwareInserter.SolidEdge
             AutomaticResolution status,
             Face? axisFace,
             Face? headBottomFace,
+            GeometryVector3? seatOutwardNormal,
+            double shankDiameterMm,
             string message)
         {
+            SeatOutwardNormal = seatOutwardNormal;
+            ShankDiameterMm = shankDiameterMm;
             Status = status;
             _axisFace = axisFace;
             _headBottomFace = headBottomFace;
@@ -47,18 +52,33 @@ namespace SE_HardwareInserter.SolidEdge
             ? _headBottomFace
             : throw new InvalidOperationException("La resolución automática no contiene una cara de apoyo.");
 
-        internal static ScrewGeometryResolution CreateResolved(Face axisFace, Face headBottomFace) =>
+        /// <summary>
+        /// Normal exterior del asiento en coordenadas de la pieza (apunta de la cabeza hacia el
+        /// vástago), o null si no se conoce. Sirve para comprobar el sentido tras restringir.
+        /// </summary>
+        public GeometryVector3? SeatOutwardNormal { get; }
+
+        /// <summary>Diámetro del vástago resuelto en milímetros; cero si no se resolvió.</summary>
+        public double ShankDiameterMm { get; }
+
+        internal static ScrewGeometryResolution CreateResolved(
+            Face axisFace,
+            Face headBottomFace,
+            GeometryVector3? seatOutwardNormal,
+            double shankDiameterMm) =>
             new ScrewGeometryResolution(
                 AutomaticResolution.Resolved,
                 axisFace ?? throw new ArgumentNullException(nameof(axisFace)),
                 headBottomFace ?? throw new ArgumentNullException(nameof(headBottomFace)),
+                seatOutwardNormal,
+                shankDiameterMm,
                 "Las caras axial y de apoyo tienen candidatos dominantes únicos.");
 
         internal static ScrewGeometryResolution CreateAmbiguous(string message) =>
-            new ScrewGeometryResolution(AutomaticResolution.Ambiguous, null, null, message);
+            new ScrewGeometryResolution(AutomaticResolution.Ambiguous, null, null, null, 0, message);
 
         internal static ScrewGeometryResolution CreateUnsupported(string message) =>
-            new ScrewGeometryResolution(AutomaticResolution.Unsupported, null, null, message);
+            new ScrewGeometryResolution(AutomaticResolution.Unsupported, null, null, null, 0, message);
 
         /// <inheritdoc />
         public void Dispose()

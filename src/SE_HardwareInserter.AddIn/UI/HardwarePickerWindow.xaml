@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:SE_HardwareInserter.AddIn.UI"
         Title="Hardware Inserter"
-        Width="520" Height="640"
+        Width="540" Height="720"
         ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
@@ -21,33 +21,49 @@
             <Button Grid.Column="2" x:Name="BrowseButton" Content="Carpeta..." Margin="6,0,0,0" Padding="8,2" Click="BrowseButton_Click"/>
         </Grid>
 
-        <!-- Filtro de texto -->
+        <!-- Detección de agujeros: qué se selecciona en Solid Edge y qué se ha encontrado -->
+        <GroupBox DockPanel.Dock="Top" Header="Agujeros" Margin="0,0,0,8" Padding="6">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" x:Name="DetectButton" Content="Detectar agujeros" Padding="8,2"
+                            Click="DetectButton_Click"
+                            ToolTip="Activa la selección en Solid Edge. Clic derecho o Intro para terminar."/>
+                    <TextBlock Text="Seleccionar:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <RadioButton x:Name="ScopeFeatureRadio" Content="Operación" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"
+                                 ToolTip="Clic en una cara del agujero: se toman los agujeros de esa operación."/>
+                    <RadioButton x:Name="ScopePartRadio" Content="Pieza" VerticalAlignment="Center"
+                                 ToolTip="Clic en una pieza: se toman todos sus agujeros."/>
+                </DockPanel>
+                <ListBox x:Name="HoleGroupsList" Height="76" DisplayMemberPath="Label"
+                         SelectionChanged="HoleGroupsList_SelectionChanged"/>
+                <DockPanel Margin="0,6,0,0">
+                    <Button DockPanel.Dock="Right" x:Name="ClearHolesButton" Content="Vaciar" Padding="8,2"
+                            Click="ClearHolesButton_Click"/>
+                    <CheckBox x:Name="FlipSideCheckBox" Content="Invertir lado de entrada" VerticalAlignment="Center"
+                              ToolTip="En agujeros pasantes con apoyo en los dos lados, coloca la cabeza por el lado contrario al que mira la vista."/>
+                </DockPanel>
+            </StackPanel>
+        </GroupBox>
+
+        <!-- Filtro de texto y filtro por encaje -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <CheckBox DockPanel.Dock="Right" x:Name="ShowAllCheckBox" Content="Mostrar toda la librería" VerticalAlignment="Center" Margin="8,0,0,0"
+                      Click="ShowAllCheckBox_Click"
+                      ToolTip="Muestra también lo que no encaja en el agujero seleccionado o no declara su diámetro."/>
             <TextBlock Text="Filtro:" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBox x:Name="FilterBox" TextChanged="FilterBox_TextChanged"/>
         </DockPanel>
 
-        <!-- Pie: agujero capturado + opciones de inserción + botón insertar -->
+        <!-- Pie: selección guiada, botones de colocación y estado -->
         <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,8,0,0">
             <StackPanel>
-                <Grid Margin="0,0,0,6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="HoleInfo" Grid.Column="0" Text="Agujero: no capturado" VerticalAlignment="Center"/>
-                    <Button Grid.Column="1" x:Name="CaptureHoleButton" Content="Capturar agujero" Padding="8,2" Click="CaptureHoleButton_Click"/>
-                </Grid>
-                <CheckBox x:Name="ApplyConstraintsCheckBox" Content="Aplicar restricciones (Axial + Planar)" IsChecked="True" Margin="0,0,0,6"
-                          Click="ApplyConstraintsCheckBox_Click"
-                          ToolTip="Marcado para tornillería (alinea eje y asiento). Desmarcado para anchors (inserción libre)."/>
                 <Border x:Name="GuidedPanel" Visibility="Collapsed" Margin="0,0,0,6" Padding="8"
                         BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock x:Name="GuidedInstructionsText" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <WrapPanel HorizontalAlignment="Right">
-                            <Button x:Name="UseSelectedFacesButton" Content="Usar caras seleccionadas" Padding="8,2" Margin="0,0,6,0"
-                                    Click="UseSelectedFacesButton_Click"/>
+                            <Button x:Name="PickFacesButton" Content="Seleccionar caras" Padding="8,2" Margin="0,0,6,0"
+                                    Click="PickFacesButton_Click"/>
                             <Button x:Name="KeepFreeButton" Content="Conservar libre" Padding="8,2" Margin="0,0,6,0"
                                     Click="KeepFreeButton_Click"/>
                             <Button x:Name="CancelPendingButton" Content="Cancelar" Padding="8,2"
@@ -55,7 +71,15 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
-                <Button x:Name="InsertButton" Content="Insertar" Padding="16,4" HorizontalAlignment="Right" Click="InsertButton_Click" IsEnabled="False"/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="AcceptButton" Content="Aceptar" Padding="20,4" Margin="6,0,0,0"
+                            Click="AcceptButton_Click" IsEnabled="False"
+                            ToolTip="Coloca el hardware elegido en cada agujero del grupo seleccionado."/>
+                    <Button DockPanel.Dock="Right" x:Name="InsertFreeButton" Content="Insertar libre" Padding="10,4"
+                            Click="InsertFreeButton_Click" IsEnabled="False"
+                            ToolTip="Inserta el hardware elegido sin restricciones."/>
+                    <TextBlock x:Name="SelectionInfo" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,6,0"/>
+                </DockPanel>
                 <TextBlock x:Name="StatusText" Text="" Margin="0,6,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>

@@ -27,6 +27,26 @@ namespace SE_HardwareInserter.SolidEdge
             }
         }
 
+        /// <summary>
+        /// Devuelve una referencia propia al mismo objeto COM, que debe liberarse por separado.
+        /// Sirve para conservar un objeto prestado (el argumento de un evento) más allá de la llamada.
+        /// </summary>
+        public static T Duplicate<T>(T value) where T : class
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+            if (!Marshal.IsComObject(value)) return value;
+
+            var unknown = Marshal.GetIUnknownForObject(value);
+            try
+            {
+                return (T)Marshal.GetObjectForIUnknown(unknown);
+            }
+            finally
+            {
+                Marshal.Release(unknown);
+            }
+        }
+
         /// <summary>Libera los RCW contenidos en un SAFEARRAY devuelto por la interop.</summary>
         public static void ReleaseOwnedItems(Array? items)
         {

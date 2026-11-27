@@ -1,15 +1,18 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using SE_HardwareInserter.Core.Diagnostics;
+using SE_HardwareInserter.Core.Geometry;
 using SolidEdgeAssembly;
 using SolidEdgeFramework;
-using SolidEdgeGeometry;
 
 namespace SE_HardwareInserter.SolidEdge
 {
     /// <summary>
-    /// Envuelve todas las llamadas a la API de Solid Edge: captura de geometría del agujero,
-    /// inserción del hardware (.par) como occurrence y, opcionalmente, restricción axial/planar
-    /// contra el agujero. Los RCW adquiridos por esta capa tienen propiedad explícita; la instancia
+    /// Envuelve las llamadas a la API de Solid Edge: detección de los agujeros de la pieza u
+    /// operación seleccionada, inserción del hardware (.par) como occurrence y restricción
+    /// axial/planar contra el agujero. Los RCW adquiridos por esta capa tienen propiedad explícita; la instancia
     /// <see cref="Application"/> recibida del host siempre es prestada y nunca se libera aquí.
     /// </summary>
     /// <remarks>
@@ -34,110 +37,380 @@ namespace SE_HardwareInserter.SolidEdge
         }
 
         /// <summary>
-        /// Captura referencias top-level del <c>SelectSet</c> activo. Solid Edge debe devolver
-        /// <see cref="Reference"/> cuyos objetos sean caras; una <see cref="Face"/> sin referencia
-        /// de ensamblaje se rechaza porque no puede persistirse con seguridad para una relación 3D.
+        /// Detecta agujeros a partir de lo que devolvió el comando de selección: una occurrence
+        /// (todos los agujeros de la pieza) o una <see cref="Reference"/> a una cara (los agujeros
+        /// de la operación a la que pertenece esa cara). El objeto recibido es prestado.
         /// </summary>
-        public CapturedHoleGeometry CaptureSelectedHoleGeometry(Application application)
+        public IReadOnlyList<DetectedHole> DetectHoles(Application application, object located)
+        {
+            return DetectHoles(application, located, out _);
+        }
+
+        /// <summary>
+        /// Igual que <see cref="DetectHoles(Application, object)"/>, pero informa de cuántos agujeros
+        /// se descartaron por tener ya un vástago restringido a su eje (hardware ya colocado).
+        /// </summary>
+        public IReadOnlyList<DetectedHole> DetectHoles(
+            Application application,
+            object located,
+            out int occupiedCount)
         {
             if (application == null) throw new ArgumentNullException(nameof(application));
+            if (located == null) throw new ArgumentNullException(nameof(located));
 
+            occupiedCount = 0;
             AssemblyDocument? assembly = null;
-            SelectSet? selectSet = null;
-            Reference? axisReference = null;
-            Reference? supportReference = null;
-            Array? supportPoint = null;
-            var transferred = false;
             try
             {
                 assembly = GetActiveAssemblyOwned(application);
                 var identity = ReadIdentity(assembly);
-                selectSet = application.ActiveSelectSet;
-                if (selectSet.Count == 0)
+                List<DetectedHole> holes;
+                if (located is Occurrence occurrence)
+                {
+                    holes = HoleScanner.Scan(occurrence, onlyFaceIds: null, identity.FullName);
+                    LogDetection("pieza", "todas", subOccurrences: 0, faceCount: 0, holes);
+                }
+                else if (located is Reference reference)
+                {
+                    holes = DetectHolesOfFeature(reference, identity.FullName);
+                }
+                else
                 {
                     throw new InvalidOperationException(
-                        "Seleccione la cara cilíndrica interior del agujero (y opcionalmente su cara de apoyo) antes de capturar.");
+                        "La selección no es una pieza ni una cara de una pieza del ensamblaje.");
                 }
 
-                for (var i = 1; i <= selectSet.Count; i++)
-                {
-                    object? item = selectSet.Item(i);
-                    if (item is Face)
-                    {
-                        ComInterop.ReleaseOwned(ref item);
-                        throw new InvalidOperationException(
-                            "Solid Edge devolvió una Face sin Reference top-level. Seleccione la cara desde el ensamblaje, no desde una pieza activada.");
-                    }
-                    Reference? reference = item as Reference;
-                    if (reference == null)
-                    {
-                        ComInterop.ReleaseOwned(ref item);
-                        continue;
-                    }
-                    item = null;
+                occupiedCount = RemoveOccupied(assembly, holes);
+                return holes;
+            }
+            catch (Exception ex)
+            {
+                LogDetectionFailure(ex);
+                throw;
+            }
+            finally
+            {
+                ComInterop.ReleaseOwned(ref assembly);
+            }
+        }
 
-                    Face? face = null;
+        /// <summary>
+        /// Crea las referencias de ensamblaje del agujero para restringir el hardware por el extremo
+        /// indicado. El resultado pertenece al llamador.
+        /// </summary>
+        public CapturedHoleGeometry CreateCapture(Application application, DetectedHole hole, HoleEnd end)
+        {
+            if (application == null) throw new ArgumentNullException(nameof(application));
+            if (hole == null) throw new ArgumentNullException(nameof(hole));
+
+            AssemblyDocument? assembly = null;
+            Reference? axisReference = null;
+            Reference? supportReference = null;
+            try
+            {
+                assembly = GetActiveAssemblyOwned(application);
+                var identity = ReadIdentity(assembly);
+                if (!string.Equals(identity.FullName, hole.AssemblyFullName, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        "El ensamblaje activo no es el de la detección. Vuelva a detectar los agujeros.");
+                }
+
+                var supportFace = hole.GetSupportFace(end)
+                    ?? throw new InvalidOperationException("El agujero no tiene cara de apoyo en ese lado.");
+                axisReference = CreateOwnedReference(assembly, hole.Occurrence, hole.AxisFace);
+                supportReference = CreateOwnedReference(assembly, hole.Occurrence, supportFace);
+                var supportPoint = GeometryInterop.GetPointOnFace(supportFace);
+
+                var result = new CapturedHoleGeometry(
+                    axisReference,
+                    supportReference,
+                    supportPoint,
+                    assembly,
+                    identity.FullName,
+                    hole.DiameterMm,
+                    hole.GetSupportOutwardNormal(end));
+                axisReference = null;
+                supportReference = null;
+                assembly = null;
+                return result;
+            }
+            finally
+            {
+                ComInterop.ReleaseOwned(ref supportReference);
+                ComInterop.ReleaseOwned(ref axisReference);
+                ComInterop.ReleaseOwned(ref assembly);
+            }
+        }
+
+        /// <summary>
+        /// Producto escalar del eje del agujero con la dirección hacia el observador de la vista
+        /// activa: positivo si el extremo máximo del agujero mira al usuario. Cero si no se conoce.
+        /// </summary>
+        public static double GetAxisTowardsViewer(Application application, DetectedHole hole)
+        {
+            if (application == null) throw new ArgumentNullException(nameof(application));
+            if (hole == null) throw new ArgumentNullException(nameof(hole));
+
+            object? windowObject = null;
+            object? viewObject = null;
+            try
+            {
+                windowObject = application.ActiveWindow;
+                if (!(windowObject is Window window)) return 0;
+                viewObject = window.View;
+                if (!(viewObject is View view)) return 0;
+
+                view.GetCamera(
+                    out var eyeX,
+                    out var eyeY,
+                    out var eyeZ,
+                    out var targetX,
+                    out var targetY,
+                    out var targetZ,
+                    out _,
+                    out _,
+                    out _,
+                    out _,
+                    out _);
+                var towardsViewer = new GeometryVector3(eyeX - targetX, eyeY - targetY, eyeZ - targetZ);
+                if (!towardsViewer.IsFinite || towardsViewer.Length <= 1e-12) return 0;
+                return GeometryVector3.Dot(hole.AxisInAssembly, towardsViewer.Normalize());
+            }
+            catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
+            {
+                return 0;
+            }
+            finally
+            {
+                ComInterop.ReleaseOwned(ref viewObject);
+                ComInterop.ReleaseOwned(ref windowObject);
+            }
+        }
+
+        /// <summary>
+        /// Quita de la lista los agujeros cuya cara de eje ya tiene una relación axial con un
+        /// cilindro convexo (un vástago), para no colocar hardware dos veces en el mismo sitio. Una
+        /// relación axial entre dos agujeros solo alinea piezas y no ocupa ninguno. Si las
+        /// relaciones no pueden leerse no se descarta nada.
+        /// </summary>
+        private static int RemoveOccupied(AssemblyDocument assembly, List<DetectedHole> holes)
+        {
+            if (holes.Count == 0) return 0;
+
+            HashSet<string> occupied;
+            try
+            {
+                occupied = ReadAxialRelationKeys(assembly);
+            }
+            catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
+            {
+                return 0;
+            }
+
+            var removed = 0;
+            for (var index = holes.Count - 1; index >= 0; index--)
+            {
+                if (!occupied.Contains(holes[index].Key)) continue;
+                holes[index].Dispose();
+                holes.RemoveAt(index);
+                removed++;
+            }
+            return removed;
+        }
+
+        private static HashSet<string> ReadAxialRelationKeys(AssemblyDocument assembly)
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            Relations3d? relations = null;
+            try
+            {
+                relations = assembly.Relations3d;
+                var count = relations.Count;
+                for (var index = 1; index <= count; index++)
+                {
+                    object? item = null;
                     try
                     {
-                        face = GeometryInterop.GetOwnedFace(reference);
-                        if (axisReference == null && IsGeometry<Cylinder>(face))
+                        item = relations.Item(index);
+                        if (item is AxialRelation3d axial)
                         {
-                            axisReference = reference;
-                            reference = null;
+                            var first = ReadAxialSide(axial, first: true);
+                            var second = ReadAxialSide(axial, first: false);
+                            if (first.Key != null && second.IsShank) keys.Add(first.Key);
+                            if (second.Key != null && first.IsShank) keys.Add(second.Key);
                         }
-                        else if (supportReference == null && IsGeometry<Plane>(face))
-                        {
-                            supportPoint = GeometryInterop.GetPointOnFace(face);
-                            supportReference = reference;
-                            reference = null;
-                        }
+                    }
+                    catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
+                    {
+                        // Una relación ilegible no impide revisar las demás.
                     }
                     finally
                     {
-                        ComInterop.ReleaseOwned(ref face);
-                        ComInterop.ReleaseOwned(ref reference);
+                        ComInterop.ReleaseOwned(ref item);
                     }
-                }
-
-                if (axisReference == null)
-                {
-                    throw new InvalidOperationException(
-                        "Ninguna referencia seleccionada apunta a una cara cilíndrica.");
-                }
-                ValidateCapturedReferencesShareOccurrence(axisReference, supportReference);
-
-                Face? axisFace = null;
-                try
-                {
-                    axisFace = GeometryInterop.GetOwnedFace(axisReference);
-                    var diameterMm = GeometryInterop.GetCylinderDiameterMm(axisFace);
-                    var result = new CapturedHoleGeometry(
-                        axisReference,
-                        supportReference,
-                        supportPoint,
-                        assembly,
-                        identity.FullName,
-                        diameterMm);
-                    axisReference = null;
-                    supportReference = null;
-                    assembly = null;
-                    transferred = true;
-                    return result;
-                }
-                finally
-                {
-                    ComInterop.ReleaseOwned(ref axisFace);
                 }
             }
             finally
             {
-                if (!transferred)
+                ComInterop.ReleaseOwned(ref relations);
+            }
+            return keys;
+        }
+
+        /// <summary>
+        /// Lee un lado de una relación axial: la clave de agujero de su cara y si esa cara es un
+        /// cilindro convexo. Lo que no sea una cara de pieza devuelve clave nula.
+        /// </summary>
+        private static (string? Key, bool IsShank) ReadAxialSide(AxialRelation3d axial, bool first)
+        {
+            object? element = null;
+            object? entity = null;
+            object? geometry = null;
+            Occurrence? occurrence = null;
+            try
+            {
+                element = first ? axial.GetElement1(out _) : axial.GetElement2(out _);
+                occurrence = first ? axial.Occurrence1 : axial.Occurrence2;
+                if (!(element is Reference reference) || occurrence == null) return (null, false);
+                entity = reference.Object;
+                if (!(entity is SolidEdgeGeometry.Face face)) return (null, false);
+
+                var key = DetectedHole.CreateKey(occurrence.Name, face.ID);
+                geometry = face.Geometry;
+                var isShank = geometry is SolidEdgeGeometry.Cylinder cylinder
+                    && FaceGeometryReader.DescribeCylinder(0, face, cylinder)?.IsOuter == true;
+                return (key, isShank);
+            }
+            catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
+            {
+                // Elementos que no son caras de una pieza (planos, ejes) no ocupan agujeros.
+                return (null, false);
+            }
+            finally
+            {
+                ComInterop.ReleaseOwned(ref geometry);
+                ComInterop.ReleaseOwned(ref entity);
+                ComInterop.ReleaseOwned(ref occurrence);
+                ComInterop.ReleaseOwned(ref element);
+            }
+        }
+
+        private List<DetectedHole> DetectHolesOfFeature(Reference reference, string assemblyFullName)
+        {
+            SolidEdgeGeometry.Face? face = null;
+            object? topOccurrence = null;
+            Array path = Array.CreateInstance(typeof(object), 0);
+            try
+            {
+                object? entity = reference.Object;
+                face = entity as SolidEdgeGeometry.Face;
+                if (face == null)
                 {
-                    ComInterop.ReleaseOwned(ref supportReference);
-                    ComInterop.ReleaseOwned(ref axisReference);
+                    ComInterop.ReleaseOwned(ref entity);
+                    throw new InvalidOperationException("Haga clic sobre una cara del agujero.");
                 }
-                ComInterop.ReleaseOwned(ref selectSet);
-                ComInterop.ReleaseOwned(ref assembly);
+
+                reference.GetOccurrencesInPath(out topOccurrence, out var subOccurrences, out _, ref path);
+                if (!(topOccurrence is Occurrence occurrence))
+                {
+                    throw new InvalidOperationException("Solid Edge no devolvió la pieza de la cara seleccionada.");
+                }
+                if (subOccurrences > 0 || occurrence.Subassembly)
+                {
+                    throw new InvalidOperationException(
+                        "La cara pertenece a una pieza dentro de un subconjunto. De momento solo se detectan agujeros en piezas del ensamblaje activo.");
+                }
+
+                var faceIds = HoleScanner.ReadFeatureFaceIds(face, out var feature);
+                var holes = HoleScanner.Scan(occurrence, faceIds, assemblyFullName);
+                LogDetection("operación", feature, subOccurrences, faceIds.Count, holes);
+                return holes;
+            }
+            finally
+            {
+                ComInterop.ReleaseOwnedItems(path);
+                ComInterop.ReleaseOwned(ref topOccurrence);
+                ComInterop.ReleaseOwned(ref face);
+            }
+        }
+
+        private static Reference CreateOwnedReference(
+            AssemblyDocument assembly,
+            Occurrence occurrence,
+            SolidEdgeGeometry.Face face)
+        {
+            object? created = null;
+            try
+            {
+                created = assembly.CreateReference(occurrence, face);
+                if (!(created is Reference reference))
+                {
+                    throw new InvalidOperationException("Solid Edge no devolvió una Reference de ensamblaje válida.");
+                }
+                created = null;
+                return reference;
+            }
+            finally
+            {
+                ComInterop.ReleaseOwned(ref created);
+            }
+        }
+
+        private void LogDetection(
+            string scope,
+            string feature,
+            int subOccurrences,
+            int faceCount,
+            IReadOnlyList<DetectedHole> holes)
+        {
+            try
+            {
+                var summary = new List<string>();
+                foreach (var hole in holes)
+                {
+                    summary.Add(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Ø{0:0.###}x{1:0.##} apoyoMin={2} apoyoMax={3} anchoMin={4} anchoMax={5} eje=({6:0.###},{7:0.###},{8:0.###})",
+                        hole.DiameterMm,
+                        hole.DepthMm,
+                        hole.HasSupportAtMinimum,
+                        hole.HasSupportAtMaximum,
+                        hole.WiderAtMinimum,
+                        hole.WiderAtMaximum,
+                        hole.AxisInAssembly.X,
+                        hole.AxisInAssembly.Y,
+                        hole.AxisInAssembly.Z));
+                }
+                _logger.Info(
+                    Guid.NewGuid().ToString("N"),
+                    "detect",
+                    "Detección de agujeros completada.",
+                    context: new Dictionary<string, string>
+                    {
+                        ["scope"] = scope,
+                        ["feature"] = feature,
+                        ["subOccurrences"] = subOccurrences.ToString(CultureInfo.InvariantCulture),
+                        ["featureFaces"] = faceCount.ToString(CultureInfo.InvariantCulture),
+                        ["holes"] = holes.Count.ToString(CultureInfo.InvariantCulture),
+                        ["detail"] = string.Join(" | ", summary),
+                    });
+            }
+            catch (Exception)
+            {
+                // El diagnóstico no puede alterar la detección.
+            }
+        }
+
+        private void LogDetectionFailure(Exception exception)
+        {
+            try
+            {
+                _logger.Error(Guid.NewGuid().ToString("N"), "detect", "La detección de agujeros falló.", exception);
+            }
+            catch (Exception)
+            {
+                // El diagnóstico no puede alterar la detección.
             }
         }
 
@@ -230,36 +503,6 @@ namespace SE_HardwareInserter.SolidEdge
             }
         }
 
-        /// <summary>
-        /// API compatible para el flujo actual de la UI. Las inserciones automáticas ambiguas se
-        /// revierten y solicitan selección guiada en vez de aplicar una heurística insegura.
-        /// </summary>
-        public void InsertOccurrenceAndConstrain(
-            Application application,
-            string localParPath,
-            CapturedHoleGeometry? hole,
-            bool applyConstraints)
-        {
-            if (application == null) throw new ArgumentNullException(nameof(application));
-            if (applyConstraints && hole == null) throw new ArgumentNullException(nameof(hole));
-
-            using (var session = BeginInsertion(application, localParPath))
-            {
-                if (!applyConstraints)
-                {
-                    session.CommitFree();
-                    return;
-                }
-                var resolution = session.TryApplyAutomaticConstraints(hole!);
-                if (resolution != AutomaticResolution.Resolved)
-                {
-                    session.Rollback();
-                    throw new InvalidOperationException(
-                        session.LastAutomaticResolutionMessage + " La occurrence provisional fue eliminada; use selección guiada.");
-                }
-            }
-        }
-
         /// <summary>Lee directorio e identidad del ensamblaje activo guardado.</summary>
         public static AssemblyIdentity GetActiveAssemblyIdentity(Application application)
         {
@@ -331,45 +574,6 @@ namespace SE_HardwareInserter.SolidEdge
                 throw new InvalidOperationException("Guarde el ensamblaje antes de insertar hardware.");
             }
             return new AssemblyIdentity(directory, fullName);
-        }
-
-        private static bool IsGeometry<TGeometry>(Face face) where TGeometry : class
-        {
-            object? geometry = null;
-            try
-            {
-                geometry = face.Geometry;
-                return geometry is TGeometry;
-            }
-            finally
-            {
-                ComInterop.ReleaseOwned(ref geometry);
-            }
-        }
-
-        private static void ValidateCapturedReferencesShareOccurrence(
-            Reference axisReference,
-            Reference? supportReference)
-        {
-            if (supportReference == null) return;
-
-            object? axisOccurrence = null;
-            object? supportOccurrence = null;
-            try
-            {
-                axisOccurrence = ComInterop.GetOwnedTopOccurrence(axisReference);
-                supportOccurrence = ComInterop.GetOwnedTopOccurrence(supportReference);
-                if (!ComInterop.HasSameIdentity(axisOccurrence, supportOccurrence))
-                {
-                    throw new InvalidOperationException(
-                        "Las referencias axial y de apoyo pertenecen a occurrences distintas.");
-                }
-            }
-            finally
-            {
-                ComInterop.ReleaseOwned(ref supportOccurrence);
-                ComInterop.ReleaseOwned(ref axisOccurrence);
-            }
         }
     }
 }

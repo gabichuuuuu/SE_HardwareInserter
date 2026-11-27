@@ -254,8 +254,8 @@ namespace SE_HardwareInserter.AddIn
                 _application = null;
 
                 // Los RCW que queden sin liberar explícitamente se liberarían en el finalizador
-                // del CLR cuando Solid Edge ya está desmontando sus objetos. Forzarlo aquí, con
-                // Solid Edge aún operativo, evita llamadas Release tardías al proceso anfitrión.
+                // del CLR cuando Solid Edge ya está desmontando sus objetos. Se fuerza aquí, con
+                // Solid Edge aún operativo.
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();

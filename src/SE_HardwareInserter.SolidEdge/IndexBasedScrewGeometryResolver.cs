@@ -12,13 +12,12 @@ namespace SE_HardwareInserter.SolidEdge
     /// <see cref="FastenerGeometryClassifier"/>. Una topología no soportada no se elige en silencio.
     /// </summary>
     /// <remarks>
-    /// Los puntos base/root de las superficies analíticas se usan como heurística de proximidad;
-    /// cada release debe validarla con el corpus real de piezas antes de habilitarlo en producción.
+    /// La descripción de cada cara (extensión, normal exterior, concavidad) la produce
+    /// <see cref="FaceGeometryReader"/>; aquí solo se recorre el cuerpo y se conserva la propiedad
+    /// de las caras elegidas.
     /// </remarks>
     public sealed class IndexBasedScrewGeometryResolver : IScrewGeometryResolver
     {
-        private const double MetresToMillimetres = 1000.0;
-        private const double SquareMetresToSquareMillimetres = 1000000.0;
         private readonly FastenerGeometryClassifier _classifier = new FastenerGeometryClassifier();
 
         public ScrewGeometryResolution Resolve(Occurrence screwOccurrence, double holeDiameterMm)
@@ -77,7 +76,7 @@ namespace SE_HardwareInserter.SolidEdge
                         geometry = face.Geometry;
                         if (geometry is Cylinder cylinder)
                         {
-                            var descriptor = DescribeCylinder(index, face, cylinder);
+                            var descriptor = FaceGeometryReader.DescribeCylinder(index, face, cylinder);
                             if (descriptor != null)
                             {
                                 cylinderCandidates.Add(new OwnedCylinderCandidate(face, descriptor));
@@ -90,7 +89,7 @@ namespace SE_HardwareInserter.SolidEdge
                         }
                         else if (geometry is Plane plane)
                         {
-                            var descriptor = DescribePlane(index, face, plane);
+                            var descriptor = FaceGeometryReader.DescribePlane(index, face, plane);
                             if (descriptor != null)
                             {
                                 planeCandidates.Add(new OwnedPlaneCandidate(face, descriptor));
@@ -140,7 +139,11 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     selectedAxisFace = selectedCylinder.TakeFace();
                     selectedSupportFace = selectedPlane.TakeFace();
-                    var result = ScrewGeometryResolution.CreateResolved(selectedAxisFace, selectedSupportFace);
+                    var result = ScrewGeometryResolution.CreateResolved(
+                        selectedAxisFace,
+                        selectedSupportFace,
+                        selectedPlane.Descriptor.OutwardNormal,
+                        classification.ShankDiameterMm);
                     selectedAxisFace = null;
                     selectedSupportFace = null;
                     return result;
@@ -166,7 +169,7 @@ namespace SE_HardwareInserter.SolidEdge
         /// occurrence. Las caras quedan en coordenadas de pieza y se referencian con
         /// <c>AssemblyDocument.CreateReference(occurrence, face)</c>.
         /// </summary>
-        private static object? GetOwnedPartBody(Occurrence occurrence)
+        internal static object? GetOwnedPartBody(Occurrence occurrence)
         {
             object? document = null;
             object? models = null;
@@ -193,114 +196,10 @@ namespace SE_HardwareInserter.SolidEdge
             }
         }
 
-        private static CylinderFaceDescriptor? DescribeCylinder(
-            int sourceIndex,
-            Face face,
-            Cylinder cylinder)
-        {
-            Array basePoint = new double[3];
-            Array axisVector = new double[3];
-            double radius = 0;
-            cylinder.GetCylinderData(ref basePoint, ref axisVector, out radius);
-            if (!TryReadVector(axisVector, scale: 1.0, out var axis))
-            {
-                return null;
-            }
-            var radiusMm = radius * MetresToMillimetres;
-            var areaMm2 = face.Area * SquareMetresToSquareMillimetres;
-            if (!IsPositiveFinite(radiusMm) || !IsPositiveFinite(areaMm2)) return null;
-            GeometryVector3? root = TryReadVector(basePoint, MetresToMillimetres, out var baseVector)
-                ? baseVector
-                : (GeometryVector3?)null;
-            return new CylinderFaceDescriptor(
-                sourceIndex,
-                radiusMm,
-                areaMm2,
-                axis,
-                root);
-        }
-
-        private static PlaneFaceDescriptor? DescribePlane(
-            int sourceIndex,
-            Face face,
-            Plane plane)
-        {
-            Array rootPoint = new double[3];
-            Array normalVector = new double[3];
-            plane.GetPlaneData(ref rootPoint, ref normalVector);
-            if (!TryReadVector(normalVector, scale: 1.0, out var normal))
-            {
-                return null;
-            }
-            var areaMm2 = face.Area * SquareMetresToSquareMillimetres;
-            if (!IsPositiveFinite(areaMm2)) return null;
-            GeometryVector3? root = TryReadVector(rootPoint, MetresToMillimetres, out var rootVector)
-                ? rootVector
-                : (GeometryVector3?)null;
-            var loopCount = TryReadLoopCount(face);
-            if (loopCount == null) return null;
-            return new PlaneFaceDescriptor(
-                sourceIndex,
-                areaMm2,
-                normal,
-                root,
-                loopCount);
-        }
-
-        private static int? TryReadLoopCount(Face face)
-        {
-            object? loopsObject = null;
-            try
-            {
-                loopsObject = face.Loops;
-                return loopsObject is Loops loops ? loops.Count : (int?)null;
-            }
-            catch (System.Runtime.InteropServices.COMException)
-            {
-                return null;
-            }
-            finally
-            {
-                ComInterop.ReleaseOwned(ref loopsObject);
-            }
-        }
-
-        private static bool TryReadVector(Array? values, double scale, out GeometryVector3 vector)
-        {
-            vector = default;
-            if (values == null || values.Rank != 1 || values.Length < 3)
-            {
-                return false;
-            }
-
-            try
-            {
-                var lowerBound = values.GetLowerBound(0);
-                vector = new GeometryVector3(
-                    Convert.ToDouble(values.GetValue(lowerBound)) * scale,
-                    Convert.ToDouble(values.GetValue(lowerBound + 1)) * scale,
-                    Convert.ToDouble(values.GetValue(lowerBound + 2)) * scale);
-                return IsFinite(vector.X) && IsFinite(vector.Y) && IsFinite(vector.Z);
-            }
-            catch (Exception ex) when (
-                ex is InvalidCastException ||
-                ex is FormatException ||
-                ex is OverflowException ||
-                ex is ArgumentException)
-            {
-                return false;
-            }
-        }
-
         private static string AppendTopologyWarning(string message, bool topologyIncomplete) =>
             topologyIncomplete
                 ? message + " Parte de la topología no pudo describirse con seguridad."
                 : message;
-
-        private static bool IsFinite(double value) =>
-            !double.IsNaN(value) && !double.IsInfinity(value);
-
-        private static bool IsPositiveFinite(double value) => value > 0 && IsFinite(value);
 
         private sealed class OwnedCylinderCandidate : IDisposable
         {

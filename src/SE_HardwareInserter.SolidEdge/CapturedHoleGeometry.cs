@@ -1,4 +1,5 @@
 using System;
+using SE_HardwareInserter.Core.Geometry;
 using SolidEdgeAssembly;
 using SolidEdgeFramework;
 
@@ -22,7 +23,8 @@ namespace SE_HardwareInserter.SolidEdge
             Array? supportPoint,
             AssemblyDocument assemblyDocument,
             string assemblyFullName,
-            double diameterMm)
+            double diameterMm,
+            GeometryVector3? supportOutwardNormal = null)
         {
             if (axisReference == null) throw new ArgumentNullException(nameof(axisReference));
             if (assemblyDocument == null) throw new ArgumentNullException(nameof(assemblyDocument));
@@ -45,6 +47,7 @@ namespace SE_HardwareInserter.SolidEdge
             _assemblyDocument = assemblyDocument;
             AssemblyFullName = assemblyFullName;
             DiameterMm = diameterMm;
+            SupportOutwardNormal = supportOutwardNormal;
         }
 
         /// <summary>Referencia cilíndrica top-level usada por <c>AddAxial</c>.</summary>
@@ -80,6 +83,12 @@ namespace SE_HardwareInserter.SolidEdge
 
         /// <summary>Diámetro del agujero en milímetros.</summary>
         public double DiameterMm { get; }
+
+        /// <summary>
+        /// Normal exterior de la cara de apoyo en coordenadas del ensamblaje, o null si la captura
+        /// no la conoce. Permite comprobar que la cabeza queda por fuera tras restringir.
+        /// </summary>
+        public GeometryVector3? SupportOutwardNormal { get; }
 
         /// <summary>
         /// Indica si la captura pertenece al documento indicado (identidad COM). El documento es
