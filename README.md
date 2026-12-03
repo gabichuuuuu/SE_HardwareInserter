@@ -52,8 +52,10 @@ The panel is in Spanish; the labels below are the ones it shows.
    stays in the assembly and the panel asks for two clicks on it (shank cylinder, then seat
    plane), which are reused for the remaining holes; you can also keep it free or cancel.
    **"Insertar libre"** inserts the selected hardware without constraints. Closing the
-   assembly rolls back a pending insertion; hiding the pane does not. Every file is copied next to the assembly and SHA-256
-   verified before it is inserted.
+   assembly rolls back a pending insertion; hiding the pane does not. Every file is copied to a single `Hardware` folder next
+   to the assembly, with no subfolders or extra files, and SHA-256 verified before it is
+   inserted. An identical file already there is reused; a different file with the same name is
+   never overwritten, and the new copy gets a suffix (`M8x30 (2).par`).
 
 Known limits: only parts placed directly in the active assembly (not inside subassemblies);
 hardware needs a flat seat face, so countersunk screws can only be inserted free and a headless
@@ -182,7 +184,10 @@ coloca con las restricciones geométricas correspondientes.
    pide dos clics sobre ella (cilindro del vástago y plano de asiento), que se reutilizan en el
    resto de agujeros; también puedes conservarla libre o cancelar. **"Insertar libre"** inserta el
    hardware elegido sin restricciones. Cerrar el ensamblaje revierte una inserción pendiente; ocultar el panel, no. Cada
-   archivo se copia junto al ensamblaje y se verifica por SHA-256 antes de insertarse.
+   archivo se copia a una única carpeta `Hardware` junto al ensamblaje, sin subcarpetas ni
+   archivos auxiliares, y se verifica por SHA-256 antes de insertarse. Si ya hay un archivo
+   idéntico se reutiliza; uno distinto con el mismo nombre nunca se sobrescribe y la copia nueva
+   lleva sufijo (`M8x30 (2).par`).
 
 Límites conocidos: solo piezas colocadas directamente en el ensamblaje activo (no dentro de
 subconjuntos); el hardware necesita una cara plana de asiento, así que los tornillos avellanados
