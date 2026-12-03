@@ -57,6 +57,8 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\{#AddInDll}
 DisableFinishedPage=no
+; Deja siempre un log en %TEMP% ("Setup Log *.txt") para diagnosticar sin reinstalar.
+SetupLogging=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -253,8 +255,12 @@ function RegistryStringEquals(const KeyName: String; const ValueName: String;
 var
   Value: String;
 begin
+  Value := '';
   Result := RegQueryStringValue(HKCU64, KeyName, ValueName, Value) and
     (Value = Expected);
+  if not Result then
+    Log('Registry readback mismatch: ' + KeyName + ' :: ' + ValueName +
+      ' read="' + Value + '" expected="' + Expected + '"');
 end;
 
 function RegistryDwordEquals(const KeyName: String; const ValueName: String;
@@ -264,6 +270,8 @@ var
 begin
   Result := RegQueryDWordValue(HKCU64, KeyName, ValueName, Visible) and
     (Visible = Expected);
+  if not Result then
+    Log('Registry readback mismatch: ' + KeyName + ' :: ' + ValueName);
 end;
 
 function RegistrationReadbackIsValid(): Boolean;
@@ -347,10 +355,14 @@ begin
   if CurStep <> ssPostInstall then
     Exit;
 
+  { La relectura solo informa: en algunos equipos difiere un valor sin impedir la carga. Lo que
+    decide es la activación real por CLSID, la misma vía que usa Solid Edge. }
   if not RegistrationReadbackIsValid() then
-    RaiseException('El registro COM instalado no coincide con el contrato esperado.');
+    Log('Registry readback differs from the expected contract; checking COM activation.');
   if not CanActivateRegisteredAddIn() then
-    RaiseException('El add-in instalado no pudo activarse mediante su CLSID. La instalación se revertirá.');
+    RaiseException(
+      'El add-in instalado no pudo activarse mediante su CLSID. Puede que un antivirus o una ' +
+      'directiva bloquee el registro COM por usuario. Detalles en el log de instalación (%TEMP%\Setup Log*.txt).');
 
   { Solo después de activar la versión nueva se retiran binarios legacy conocidos. }
   RemoveKnownLegacyFiles();
