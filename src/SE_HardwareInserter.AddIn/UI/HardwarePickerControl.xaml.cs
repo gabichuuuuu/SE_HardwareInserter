@@ -1,51 +1,45 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
 using SE_HardwareInserter.Core.Diagnostics;
 using SE_HardwareInserter.Core.Geometry;
 using SE_HardwareInserter.Core.Library;
-using SE_HardwareInserter.Core.Preferences;
 using SE_HardwareInserter.SolidEdge;
 using SolidEdgeFramework;
 
 namespace SE_HardwareInserter.AddIn.UI
 {
     /// <summary>
-    /// Diálogo WPF no modal del add-in. «Detectar agujeros» activa en Solid Edge un comando de
-    /// selección que solo reconoce operaciones o piezas; los agujeros encontrados se agrupan por
-    /// diámetro, el árbol de la librería (archivos <c>.par</c> de la carpeta raíz) se reduce a lo
-    /// que encaja en el grupo elegido y «Aceptar» coloca ese hardware, restringido, en cada agujero.
+    /// Panel WPF del add-in, alojado en una página acoplable de Solid Edge, una por ensamblaje.
+    /// «Detectar agujeros» activa en Solid Edge un comando de selección que solo reconoce
+    /// operaciones o piezas; los agujeros encontrados se agrupan por diámetro, el árbol de la
+    /// librería (archivos <c>.par</c> de la carpeta raíz) se reduce a lo que encaja en el grupo
+    /// elegido y «Aceptar» coloca ese hardware, restringido, en cada agujero.
     /// </summary>
-    public partial class HardwarePickerWindow : System.Windows.Window
+    public partial class HardwarePickerControl : UserControl
     {
         private readonly SolidEdgeFramework.Application _solidEdgeApp;
         private readonly SolidEdgeHelper _solidEdgeHelper;
         private readonly LocalHardwareCache _localHardwareCache;
-        private readonly SettingsStore _settingsStore;
+        private readonly SharedHardwareLibrary _library;
         private readonly IAppLogger _logger;
-        private readonly object _libraryErrorSync = new object();
-        private IHardwareLibrary _library;
-        private IHardwareLibrary? _pendingLibraryErrorSource;
-        private Exception? _pendingLibraryError;
+        private readonly DispatcherTimer _filterTimer;
         private readonly List<DetectedHole> _holes = new List<DetectedHole>();
         private readonly HoleHighlighter _highlighter = new HoleHighlighter();
-        private readonly Dictionary<string, DiameterEntry> _diameters =
-            new Dictionary<string, DiameterEntry>(StringComparer.OrdinalIgnoreCase);
-        private readonly IReadOnlyList<string> _diameterPropertyNames;
         private LocateCommand? _locate;
         private bool _locatingGuidedFaces;
         private GuidedFacePicker? _guidedPicker;
         private PlacementBatch? _batch;
         private CapturedHoleGeometry? _pendingCapture;
-        private bool _diameterScanRunning;
-        private bool _diameterScanPending;
         private bool _refreshingGroups;
         private bool _closed;
         private int _fittingCount;
@@ -53,132 +47,114 @@ namespace SE_HardwareInserter.AddIn.UI
         private InsertionSession? _pendingInsertion;
         private ISEApplicationEvents_Event? _applicationEvents;
         private bool _busy;
-        private bool _copyInProgress;
         private bool _forceClosing;
         private bool _pendingCleanupOnly;
         private string _filter = string.Empty;
         private string? _selectedRelativePath;
+        private LibraryItem? _selectedItem;
+        private bool _awaitingLibrary;
 
-        /// <summary>Construye el diálogo con la instancia de Solid Edge y el helper de inserción.</summary>
-        public HardwarePickerWindow(SolidEdgeFramework.Application solidEdgeApp, SolidEdgeHelper solidEdgeHelper)
-            : this(solidEdgeApp, solidEdgeHelper, NullAppLogger.Instance)
-        {
-        }
-
-        public HardwarePickerWindow(
+        internal HardwarePickerControl(
             SolidEdgeFramework.Application solidEdgeApp,
             SolidEdgeHelper solidEdgeHelper,
+            SharedHardwareLibrary library,
             IAppLogger logger)
         {
             _solidEdgeApp = solidEdgeApp ?? throw new ArgumentNullException(nameof(solidEdgeApp));
             _solidEdgeHelper = solidEdgeHelper ?? throw new ArgumentNullException(nameof(solidEdgeHelper));
+            _library = library ?? throw new ArgumentNullException(nameof(library));
             _localHardwareCache = new LocalHardwareCache();
-            _settingsStore = new SettingsStore();
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
             InitializeComponent();
 
-            // La carpeta elegida por el usuario prevalece; si falta, se usa la de la instalación.
-            var settings = _settingsStore.Load();
-            var initialRoot = LibraryDefaults.ResolveInitialRoot(
-                settings.RootPath,
-                LibraryDefaults.ReadDefaultRootPath(LibraryDefaults.GetDefaultsFilePath()));
-            if (initialRoot != null)
+            // Filtrar reconstruye el árbol: se espera a que el usuario deje de teclear.
+            _filterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+            _filterTimer.Tick += (_, _) =>
             {
-                _library = new FileSystemFastenerLibrary(initialRoot);
-            }
-            else
-            {
-                _library = new EmptyLibrary();
-            }
-            RootPathBox.Text = _library.RootPath;
-            _diameterPropertyNames = LibraryDefaults.ReadDiameterPropertyNames(
-                LibraryDefaults.GetDefaultsFilePath());
+                _filterTimer.Stop();
+                RefreshTree();
+            };
 
-            SubscribeLibrary(_library);
+            _library.Changed += OnLibraryChanged;
+            _library.DiametersRead += OnDiametersRead;
+            _library.ErrorReported += OnLibraryError;
             SubscribeApplicationEvents();
+            RootPathBox.Text = _library.RootPath;
             RefreshTree();
-            UpdateUiState();
         }
 
-        private void SubscribeLibrary(IHardwareLibrary library)
+        /// <summary>Texto de estado informativo; se anuncia a los lectores de pantalla.</summary>
+        private string Status
         {
-            library.Changed += OnLibraryChanged;
-            library.Error += OnLibraryError;
-
-            var lastError = library.LastError;
-            if (lastError != null)
-            {
-                QueueLibraryError(library, lastError);
-            }
+            set => ShowStatus(value, isError: false);
         }
 
-        private void UnsubscribeLibrary(IHardwareLibrary library)
+        /// <summary>Texto de estado de un fallo: se marca con un icono además de anunciarse.</summary>
+        private string ErrorStatus
         {
-            library.Changed -= OnLibraryChanged;
-            library.Error -= OnLibraryError;
+            set => ShowStatus(value, isError: true);
+        }
+
+        private void ShowStatus(string text, bool isError)
+        {
+            StatusText.Text = text;
+            StatusIcon.Visibility = isError && text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetLiveSetting(
+                StatusText,
+                isError ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
+            UIElementAutomationPeer.FromElement(StatusText)?
+                .RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
 
         private void OnLibraryChanged(object sender, EventArgs e)
         {
-            // El FileSystemWatcher dispara en un hilo de pool; marshalar al hilo UI de WPF.
-            Dispatcher.BeginInvoke(new Action(() =>
+            if (_closed) return;
+            RootPathBox.Text = _library.RootPath;
+            RefreshTree();
+            if (_holes.Count > 0) _library.EnsureDiameterIndex();
+            if (_awaitingLibrary && !_library.IsLoading)
             {
-                RefreshTree();
-                if (_holes.Count > 0) EnsureDiameterIndex();
-            }));
-        }
-
-        private void OnLibraryError(object sender, LibraryErrorEventArgs e)
-        {
-            QueueLibraryError(sender as IHardwareLibrary ?? _library, e.Exception);
-        }
-
-        private void QueueLibraryError(IHardwareLibrary source, Exception exception)
-        {
-            lock (_libraryErrorSync)
-            {
-                if (ReferenceEquals(_pendingLibraryErrorSource, source)
-                    && ReferenceEquals(_pendingLibraryError, exception))
+                _awaitingLibrary = false;
+                if (!_busy && _pendingInsertion == null)
                 {
-                    return;
+                    Status = _library.Items.Count + " archivo(s) .par en la librería.";
                 }
-
-                _pendingLibraryErrorSource = source;
-                _pendingLibraryError = exception;
             }
+            UpdateUiState();
+        }
 
-            // Los fallos del watcher son recuperables: conservar el snapshot y notificar sin modal.
-            Dispatcher.BeginInvoke(new Action(() =>
+        private void OnDiametersRead(object sender, EventArgs e)
+        {
+            if (_closed) return;
+            RefreshTree();
+            if (!_busy && _pendingInsertion == null && _holes.Count > 0)
             {
-                lock (_libraryErrorSync)
-                {
-                    if (!ReferenceEquals(_pendingLibraryErrorSource, source)
-                        || !ReferenceEquals(_pendingLibraryError, exception))
-                    {
-                        return;
-                    }
+                var fit = DescribeFit();
+                if (fit.Length > 0) Status = fit;
+            }
+        }
 
-                    _pendingLibraryErrorSource = null;
-                    _pendingLibraryError = null;
-                }
-
-                if (ReferenceEquals(_library, source))
-                {
-                    StatusText.Text = "No se pudo actualizar la librería: " + exception.Message;
-                }
-            }));
+        private void OnLibraryError(string message)
+        {
+            if (_closed) return;
+            _awaitingLibrary = false;
+            ErrorStatus = message;
         }
 
         private void RefreshTree()
         {
-            var hadPreviousTree = LibraryTree.ItemsSource is IEnumerable<LibraryTreeNode>;
+            // La librería llega vacía mientras se escanea: «anterior» es un árbol que ya mostró algo.
+            var hadPreviousTree = LibraryTree.ItemsSource is IReadOnlyList<LibraryTreeNode> previous
+                && previous.Count > 0;
             var expandedFolders = CaptureExpandedFolders();
             var group = HoleGroupsList.SelectedItem as HoleGroupItem;
             var onlyFitting = group != null && ShowAllCheckBox.IsChecked != true;
-            var filtered = new List<LibraryItem>();
+            var root = new LibraryFolderBuilder(string.Empty);
+            var separators = new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
             _fittingCount = 0;
             _unknownDiameterCount = 0;
+            _selectedItem = null;
             foreach (var item in _library.Items)
             {
                 if (!string.IsNullOrEmpty(_filter) &&
@@ -186,40 +162,28 @@ namespace SE_HardwareInserter.AddIn.UI
                 {
                     continue;
                 }
+
+                var diameter = _library.GetDiameterMm(item);
+                var fits = true;
                 if (group != null)
                 {
-                    var diameter = _diameters.TryGetValue(item.FullPath, out var entry)
-                        ? entry.DiameterMm
-                        : null;
-                    if (!diameter.HasValue)
-                    {
-                        _unknownDiameterCount++;
-                        if (onlyFitting) continue;
-                    }
-                    else if (HoleFit.Fits(group.DiameterMm, diameter.Value))
-                    {
-                        _fittingCount++;
-                    }
-                    else if (onlyFitting)
-                    {
-                        continue;
-                    }
+                    fits = diameter.HasValue && HoleFit.Fits(group.DiameterMm, diameter.Value);
+                    if (!diameter.HasValue) _unknownDiameterCount++;
+                    else if (fits) _fittingCount++;
+                    if (!fits && onlyFitting) continue;
                 }
-                filtered.Add(item);
-            }
 
-            var root = new LibraryFolderBuilder(string.Empty);
-            foreach (var item in filtered)
-            {
-                var segments = item.RelativePath.Split(
-                    new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
-                    StringSplitOptions.RemoveEmptyEntries);
+                var segments = item.RelativePath.Split(separators, StringSplitOptions.RemoveEmptyEntries);
                 var folder = root;
                 for (var index = 0; index < segments.Length - 1; index++)
                 {
                     folder = folder.GetOrAddFolder(segments[index]);
                 }
-                folder.AddItem(item);
+                folder.AddItem(item, diameter, !fits);
+                if (string.Equals(item.RelativePath, _selectedRelativePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedItem = item;
+                }
             }
 
             LibraryTree.ItemsSource = root.CreateChildren(
@@ -258,45 +222,25 @@ namespace SE_HardwareInserter.AddIn.UI
                 ShowNewFolderButton = false,
             })
             {
-                if (!string.IsNullOrWhiteSpace(_library.RootPath) && Directory.Exists(_library.RootPath))
+                var current = _library.RootPath;
+                if (!string.IsNullOrWhiteSpace(current) && Directory.Exists(current))
                 {
-                    dialog.SelectedPath = _library.RootPath;
+                    dialog.SelectedPath = current;
                 }
                 if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
 
-                var newRoot = dialog.SelectedPath;
-                try
-                {
-                    if (_library is FileSystemFastenerLibrary fs)
-                    {
-                        fs.SetRootPath(newRoot);
-                    }
-                    else
-                    {
-                        var newLibrary = new FileSystemFastenerLibrary(newRoot);
-                        UnsubscribeLibrary(_library);
-                        _library.Dispose();
-                        _library = newLibrary;
-                        SubscribeLibrary(_library);
-                        RefreshTree();
-                    }
-                    RootPathBox.Text = newRoot;
-
-                    // Persistir la preferencia.
-                    var settings = new Settings { RootPath = newRoot };
-                    _settingsStore.Save(settings);
-                }
-                catch (Exception ex)
-                {
-                    StatusText.Text = "Error al cambiar carpeta: " + ex.Message;
-                }
+                // El escaneo corre fuera del hilo de Solid Edge; el árbol cambia al terminar.
+                Status = "Leyendo la librería...";
+                _awaitingLibrary = true;
+                _library.ChangeRoot(dialog.SelectedPath);
             }
         }
 
         private void FilterBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             _filter = FilterBox.Text ?? string.Empty;
-            RefreshTree();
+            _filterTimer.Stop();
+            _filterTimer.Start();
         }
 
         private void LibraryTree_SelectedItemChanged(
@@ -306,6 +250,11 @@ namespace SE_HardwareInserter.AddIn.UI
             if (e.NewValue is LibraryItemNode itemNode)
             {
                 _selectedRelativePath = itemNode.Item.RelativePath;
+                _selectedItem = itemNode.Item;
+            }
+            else if (e.NewValue is CategoryNode)
+            {
+                _selectedItem = null;
             }
             UpdateUiState();
         }
@@ -320,14 +269,14 @@ namespace SE_HardwareInserter.AddIn.UI
             if (_refreshingGroups) return;
             OnHoleGroupChanged();
             var fit = DescribeFit();
-            if (!_busy && _pendingInsertion == null && fit.Length > 0) StatusText.Text = fit;
+            if (!_busy && _pendingInsertion == null && fit.Length > 0) Status = fit;
         }
 
         private void ClearHolesButton_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _pendingInsertion != null) return;
             ClearHoles();
-            StatusText.Text = "Lista de agujeros vaciada.";
+            Status = "Lista de agujeros vaciada.";
         }
 
         private void DetectButton_Click(object sender, RoutedEventArgs e)
@@ -336,7 +285,7 @@ namespace SE_HardwareInserter.AddIn.UI
             if (_locate != null)
             {
                 StopLocate();
-                StatusText.Text = DescribeDetectionEnd();
+                Status = DescribeDetectionEnd();
                 return;
             }
 
@@ -345,8 +294,9 @@ namespace SE_HardwareInserter.AddIn.UI
                 // Exige un ensamblaje guardado antes de activar el comando en Solid Edge.
                 SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
                 var byPart = ScopePartRadio.IsChecked == true;
+                _library.InvalidateDiameters();
                 StartLocate(byPart ? LocateTarget.Part : LocateTarget.Face, guidedFaces: false);
-                StatusText.Text = byPart
+                Status = byPart
                     ? "Haga clic en las piezas con agujeros. Clic derecho o Intro para terminar."
                     : "Haga clic en una cara de cada agujero; se toman los agujeros de su operación. " +
                       "Clic derecho o Intro para terminar.";
@@ -354,7 +304,7 @@ namespace SE_HardwareInserter.AddIn.UI
             catch (Exception ex)
             {
                 StopLocate();
-                StatusText.Text = "No se pudo iniciar la detección: " + ex.Message;
+                ErrorStatus = "No se pudo iniciar la detección: " + ex.Message;
             }
         }
 
@@ -391,7 +341,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 if (_locate == null) return;
                 var wasGuided = _locatingGuidedFaces;
                 StopLocate();
-                StatusText.Text = wasGuided
+                Status = wasGuided
                     ? "Selección de caras interrumpida. Pulse «Seleccionar caras» para continuar, o «Cancelar»."
                     : DescribeDetectionEnd();
             }));
@@ -423,7 +373,7 @@ namespace SE_HardwareInserter.AddIn.UI
                     : string.Empty;
                 if (found.Count == 0)
                 {
-                    StatusText.Text = occupied > 0
+                    Status = occupied > 0
                         ? "Todos esos agujeros (" + occupied + ") ya tienen hardware colocado."
                         : ScopePartRadio.IsChecked == true
                             ? "Esa pieza no tiene agujeros cilíndricos."
@@ -455,9 +405,10 @@ namespace SE_HardwareInserter.AddIn.UI
                 }
 
                 RefreshHoleGroups(firstDiameter);
-                EnsureDiameterIndex();
+                _library.EnsureDiameterIndex();
+                UpdateUiState();
                 var fit = DescribeFit();
-                StatusText.Text = (added == 0
+                Status = (added == 0
                         ? "Esos agujeros ya estaban en la lista."
                         : added + " agujero(s) añadido(s).") +
                     occupiedNote +
@@ -465,7 +416,7 @@ namespace SE_HardwareInserter.AddIn.UI
             }
             catch (Exception ex)
             {
-                StatusText.Text = "No se detectaron agujeros: " + ex.Message;
+                ErrorStatus = "No se detectaron agujeros: " + ex.Message;
             }
         }
 
@@ -546,7 +497,7 @@ namespace SE_HardwareInserter.AddIn.UI
         private string DescribeFit()
         {
             if (!(HoleGroupsList.SelectedItem is HoleGroupItem group)) return string.Empty;
-            if (_diameterScanRunning) return "Leyendo el diámetro del hardware de la librería...";
+            if (_library.IsReadingDiameters) return "Leyendo el diámetro del hardware de la librería...";
 
             var text = _fittingCount + " elemento(s) de la librería encajan en Ø" +
                 group.DiameterMm.ToString("0.##") + ".";
@@ -558,78 +509,11 @@ namespace SE_HardwareInserter.AddIn.UI
             return text;
         }
 
-        /// <summary>
-        /// Lee en segundo plano el diámetro de los archivos de la librería que aún no se conocen o
-        /// han cambiado. Solo se usa cuando hay agujeros que filtrar; el resultado vive en memoria.
-        /// </summary>
-        private void EnsureDiameterIndex()
+        private void LibraryTree_KeyDown(object sender, KeyEventArgs e)
         {
-            if (_closed) return;
-            if (_diameterScanRunning)
-            {
-                _diameterScanPending = true;
-                return;
-            }
-
-            var pending = _library.Items
-                .Select(item => new KeyValuePair<string, DiameterEntry?>(
-                    item.FullPath,
-                    _diameters.TryGetValue(item.FullPath, out var known) ? known : (DiameterEntry?)null))
-                .ToList();
-            if (pending.Count == 0) return;
-
-            var propertyNames = _diameterPropertyNames;
-            _diameterScanRunning = true;
-            _diameterScanPending = false;
-            var thread = new Thread(() =>
-            {
-                var results = new List<KeyValuePair<string, DiameterEntry>>();
-                foreach (var entry in pending)
-                {
-                    if (_closed) return;
-                    try
-                    {
-                        var file = new FileInfo(entry.Key);
-                        if (!file.Exists) continue;
-                        if (entry.Value.HasValue &&
-                            entry.Value.Value.LastWriteUtc == file.LastWriteTimeUtc &&
-                            entry.Value.Value.Length == file.Length)
-                        {
-                            continue;
-                        }
-
-                        var diameter = HardwarePropertyReader.TryReadNominalDiameterMm(entry.Key, propertyNames);
-                        results.Add(new KeyValuePair<string, DiameterEntry>(
-                            entry.Key,
-                            new DiameterEntry(file.LastWriteTimeUtc, file.Length, diameter)));
-                    }
-                    catch (Exception)
-                    {
-                        // Un archivo ilegible queda sin diámetro conocido; no interrumpe al resto.
-                    }
-                }
-
-                if (_closed) return;
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    _diameterScanRunning = false;
-                    if (_closed) return;
-                    foreach (var result in results) _diameters[result.Key] = result.Value;
-                    RefreshTree();
-                    if (!_busy && _pendingInsertion == null && _holes.Count > 0)
-                    {
-                        var fit = DescribeFit();
-                        if (fit.Length > 0) StatusText.Text = fit;
-                    }
-                    if (_diameterScanPending) EnsureDiameterIndex();
-                }));
-            })
-            {
-                IsBackground = true,
-                Name = "SE_HardwareInserter diameter scan",
-            };
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
+            if (e.Key != Key.Enter || !AcceptButton.IsEnabled) return;
+            e.Handled = true;
+            AcceptButton_Click(sender, e);
         }
 
         private void LibraryTree_MouseDoubleClick(object sender, RoutedEventArgs e)
@@ -648,7 +532,7 @@ namespace SE_HardwareInserter.AddIn.UI
             var group = HoleGroupsList.SelectedItem as HoleGroupItem;
             if (item == null || group == null)
             {
-                StatusText.Text = "Detecte agujeros y elija un elemento de la librería.";
+                Status = "Detecte agujeros y elija un elemento de la librería.";
                 return;
             }
 
@@ -688,35 +572,26 @@ namespace SE_HardwareInserter.AddIn.UI
 
         /// <summary>
         /// Copia el hardware junto al ensamblaje fuera del hilo de Solid Edge. Devuelve null si la
-        /// ventana se cerró durante la copia; lanza si el ensamblaje activo cambió entretanto.
+        /// panel se retiró durante la copia; lanza si el ensamblaje activo cambió entretanto.
         /// </summary>
         private async Task<LocalHardwareCopy?> CopyToAssemblyAsync(
             LibraryItem item,
             string operationId,
             AssemblyIdentity identity)
         {
-            StatusText.Text = "Copiando y verificando el archivo de hardware...";
+            Status = "Copiando y verificando el archivo de hardware...";
             LogInfo(operationId, "copy", "Comienza la copia local de hardware.", identity.FullName, "unavailable");
-            _copyInProgress = true;
-            LocalHardwareCopy localCopy;
-            try
-            {
-                var assemblyDirectory = identity.Directory;
-                localCopy = await Task.Run(() =>
-                    _localHardwareCache.EnsureLocalCopy(assemblyDirectory, item));
-            }
-            finally
-            {
-                _copyInProgress = false;
-            }
+            var assemblyDirectory = identity.Directory;
+            var localCopy = await Task.Run(() =>
+                _localHardwareCache.EnsureLocalCopy(assemblyDirectory, item));
             LogInfo(operationId, "copy", "Copia local verificada.", identity.FullName, localCopy.Sha256);
 
-            if (_forceClosing || !IsLoaded)
+            if (_forceClosing || _closed)
             {
                 LogInfo(
                     operationId,
                     "copy",
-                    "La ventana se cerró durante la copia; no se iniciará ninguna operación COM.",
+                    "El panel se retiró durante la copia; no se iniciará ninguna operación COM.",
                     identity.FullName,
                     localCopy.Sha256);
                 return null;
@@ -840,7 +715,7 @@ namespace SE_HardwareInserter.AddIn.UI
             _guidedPicker?.Dispose();
             _guidedPicker = null;
             RefreshHoleGroups(null);
-            StatusText.Text = text;
+            Status = text;
         }
 
         /// <summary>Abandona la serie en curso sin tocar la inserción provisional, si la hay.</summary>
@@ -868,12 +743,12 @@ namespace SE_HardwareInserter.AddIn.UI
             try
             {
                 StartLocate(LocateTarget.Face, guidedFaces: true);
-                StatusText.Text = "Esperando la cara cilíndrica del vástago...";
+                Status = "Esperando la cara cilíndrica del vástago...";
             }
             catch (Exception ex)
             {
                 StopLocate();
-                StatusText.Text = "No se pudo activar la selección de caras: " + ex.Message +
+                ErrorStatus = "No se pudo activar la selección de caras: " + ex.Message +
                     " Pulse «Seleccionar caras» para reintentar.";
             }
         }
@@ -892,13 +767,13 @@ namespace SE_HardwareInserter.AddIn.UI
             }
             catch (InvalidOperationException ex)
             {
-                StatusText.Text = ex.Message;
+                ErrorStatus = ex.Message;
                 return;
             }
 
             if (faces == null)
             {
-                StatusText.Text = "Vástago seleccionado. Ahora haga clic en la cara plana de asiento.";
+                Status = "Vástago seleccionado. Ahora haga clic en la cara plana de asiento.";
                 return;
             }
 
@@ -954,12 +829,12 @@ namespace SE_HardwareInserter.AddIn.UI
             try
             {
                 StartLocate(LocateTarget.Face, guidedFaces: true);
-                StatusText.Text = "Esperando la cara cilíndrica del vástago...";
+                Status = "Esperando la cara cilíndrica del vástago...";
             }
             catch (Exception ex)
             {
                 StopLocate();
-                StatusText.Text = "No se pudo activar la selección de caras: " + ex.Message;
+                ErrorStatus = "No se pudo activar la selección de caras: " + ex.Message;
             }
         }
 
@@ -970,7 +845,7 @@ namespace SE_HardwareInserter.AddIn.UI
             var item = GetSelectedLibraryItem();
             if (item == null)
             {
-                StatusText.Text = "Seleccione un archivo .par del árbol.";
+                Status = "Seleccione un archivo .par del árbol.";
                 return;
             }
 
@@ -992,7 +867,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 _pendingCleanupOnly = false;
                 session.CommitFree();
                 CompletePendingInsertion();
-                StatusText.Text = "Insertado libremente: " + item.Filename + ".";
+                Status = "Insertado libremente: " + item.Filename + ".";
             }
             catch (Exception ex)
             {
@@ -1017,7 +892,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 pendingInsertion.CommitFree();
                 CompletePendingInsertion();
                 AbortBatch();
-                StatusText.Text = "Pieza conservada sin restricciones; el resto de agujeros sigue en la lista.";
+                Status = "Pieza conservada sin restricciones; el resto de agujeros sigue en la lista.";
             }
             catch (Exception ex)
             {
@@ -1048,7 +923,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 {
                     DisposePendingInsertion();
                     AbortBatch();
-                    StatusText.Text = "Colocación cancelada; la pieza provisional se eliminó.";
+                    Status = "Colocación cancelada; la pieza provisional se eliminó.";
                 }
             }
             catch (Exception ex)
@@ -1065,7 +940,7 @@ namespace SE_HardwareInserter.AddIn.UI
                     ex,
                     pendingInsertion.AssemblyFullName,
                     "unavailable");
-                StatusText.Text = FormatInsertionError("No se pudo cancelar completamente la inserción", ex);
+                ErrorStatus = FormatInsertionError("No se pudo cancelar completamente la inserción", ex);
             }
             finally
             {
@@ -1076,7 +951,10 @@ namespace SE_HardwareInserter.AddIn.UI
         private LibraryItem? GetSelectedLibraryItem()
         {
             if (LibraryTree.SelectedItem is LibraryItemNode fileNode) return fileNode.Item;
-            return null;
+
+            // Con el árbol virtualizado, un elemento seleccionado fuera de la vista no tiene
+            // contenedor y el TreeView no lo da por seleccionado hasta que se desplaza hasta él.
+            return LibraryTree.SelectedItem == null ? _selectedItem : null;
         }
 
         private void CompletePendingInsertion()
@@ -1122,13 +1000,13 @@ namespace SE_HardwareInserter.AddIn.UI
                     exception,
                     assemblyFullName,
                     sha256);
-                StatusText.Text = FormatInsertionError(messagePrefix, exception) +
+                ErrorStatus = FormatInsertionError(messagePrefix, exception) +
                     " La sesión permanece disponible para reintentar con 'Cancelar'.";
                 return;
             }
 
             DisposePendingInsertion();
-            StatusText.Text = FormatInsertionError(messagePrefix, exception);
+            ErrorStatus = FormatInsertionError(messagePrefix, exception);
         }
 
         private static RollbackResult? GetRollbackResult(Exception exception)
@@ -1189,6 +1067,10 @@ namespace SE_HardwareInserter.AddIn.UI
                 SelectionInfo.Text = item.Filename + " → " + group.ShortLabel;
             }
 
+            var working = _busy || _library.IsLoading || _library.IsReadingDiameters;
+            BusyBar.IsIndeterminate = working;
+            BusyBar.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
+
             GuidedPanel.Visibility = hasPendingInsertion ? Visibility.Visible : Visibility.Collapsed;
             PickFacesButton.IsEnabled = !_busy && hasPendingInsertion && !_pendingCleanupOnly
                 && _batch != null && _locate == null;
@@ -1212,101 +1094,65 @@ namespace SE_HardwareInserter.AddIn.UI
             return prefix + ": " + exception.Message;
         }
 
-        /// <summary>Cierra la ventana durante la descarga sin permitir continuación COM tras una copia.</summary>
-        public void CloseForDisconnection()
+        /// <summary>
+        /// Libera el panel cuando Solid Edge retira su página o descarga el add-in. No puede
+        /// vetarse: la inserción provisional se revierte aquí y, si no se consigue, queda en el log.
+        /// </summary>
+        public void Shutdown()
         {
+            if (_closed) return;
+
+            // Una copia en curso termina en segundo plano y no continúa con operaciones COM.
             _forceClosing = true;
-            Close();
-        }
-
-        protected override void OnClosing(CancelEventArgs e)
-        {
-            if (!_forceClosing && _copyInProgress)
-            {
-                e.Cancel = true;
-                StatusText.Text = "Espere a que termine la copia antes de cerrar la ventana.";
-                base.OnClosing(e);
-                return;
-            }
-
             var pendingInsertion = _pendingInsertion;
             if (pendingInsertion != null)
             {
-                if (_forceClosing)
+                try
                 {
-                    try
+                    var rollback = pendingInsertion.Rollback();
+                    if (rollback.CleanupComplete && pendingInsertion.LastRollbackDiagnostics.Count > 0)
                     {
-                        var rollback = pendingInsertion.Rollback();
-                        if (rollback.CleanupComplete && pendingInsertion.LastRollbackDiagnostics.Count > 0)
-                        {
-                            LogInfo(
-                                pendingInsertion.OperationId,
-                                "rollback-warning",
-                                "El rollback se completó con diagnósticos intermedios.",
-                                pendingInsertion.AssemblyFullName,
-                                "unavailable");
-                        }
-                    }
-                    catch (InsertionRollbackException ex)
-                    {
-                        LogError(
+                        LogInfo(
                             pendingInsertion.OperationId,
-                            "rollback-incomplete",
-                            "La descarga no pudo completar el rollback de la inserción pendiente.",
-                            ex,
+                            "rollback-warning",
+                            "El rollback se completó con diagnósticos intermedios.",
                             pendingInsertion.AssemblyFullName,
                             "unavailable");
-                    }
-                    catch (Exception ex)
-                    {
-                        LogError(
-                            pendingInsertion.OperationId,
-                            "rollback",
-                            "Falló el rollback durante la descarga.",
-                            ex,
-                            pendingInsertion.AssemblyFullName,
-                            "unavailable");
-                    }
-                    finally
-                    {
-                        DisposePendingInsertion();
                     }
                 }
-                else
+                catch (InsertionRollbackException ex)
                 {
-                    try
-                    {
-                        pendingInsertion.Rollback();
-                        DisposePendingInsertion();
-                    }
-                    catch (Exception ex)
-                    {
-                        _pendingCleanupOnly = true;
-                        e.Cancel = true;
-                        UpdateUiState();
-                        LogError(
-                            pendingInsertion.OperationId,
-                            "rollback-incomplete",
-                            "No se pudo limpiar la inserción pendiente al cerrar.",
-                            ex,
-                            pendingInsertion.AssemblyFullName,
-                            "unavailable");
-                        StatusText.Text = FormatInsertionError(
-                            "No se puede cerrar porque la limpieza quedó incompleta",
-                            ex);
-                        MessageBox.Show(
-                            this,
-                            StatusText.Text,
-                            "SE_HardwareInserter",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning);
-                        base.OnClosing(e);
-                        return;
-                    }
+                    LogError(
+                        pendingInsertion.OperationId,
+                        "rollback-incomplete",
+                        "No se pudo completar el rollback de la inserción pendiente al retirar el panel.",
+                        ex,
+                        pendingInsertion.AssemblyFullName,
+                        "unavailable");
+                }
+                catch (Exception ex)
+                {
+                    LogError(
+                        pendingInsertion.OperationId,
+                        "rollback",
+                        "Falló el rollback al retirar el panel.",
+                        ex,
+                        pendingInsertion.AssemblyFullName,
+                        "unavailable");
                 }
             }
 
-            base.OnClosing(e);
+            _closed = true;
+            _filterTimer.Stop();
+            _library.Changed -= OnLibraryChanged;
+            _library.DiametersRead -= OnDiametersRead;
+            _library.ErrorReported -= OnLibraryError;
+            UnsubscribeApplicationEvents();
+            StopLocate();
+            AbortBatch();
+            DisposePendingInsertion();
+            ClearHoles();
+            _highlighter.Dispose();
         }
 
         private void SubscribeApplicationEvents()
@@ -1322,7 +1168,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 LogError(
                     Guid.NewGuid().ToString("N"),
                     "events",
-                    "No se pudo suscribir BeforeDocumentClose; la captura se liberará al cerrar la ventana.",
+                    "No se pudo suscribir BeforeDocumentClose; la captura se liberará al retirar el panel.",
                     ex,
                     "unavailable",
                     "unavailable");
@@ -1365,7 +1211,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 AbortBatch();
                 DisposePendingInsertion();
                 ClearHoles();
-                StatusText.Text = "Se cerró el ensamblaje de la detección; vuelva a detectar los agujeros.";
+                Status = "Se cerró el ensamblaje de la detección; vuelva a detectar los agujeros.";
                 UpdateUiState();
             }
             catch (Exception ex)
@@ -1378,20 +1224,6 @@ namespace SE_HardwareInserter.AddIn.UI
                     "unavailable",
                     "unavailable");
             }
-        }
-
-        protected override void OnClosed(EventArgs e)
-        {
-            _closed = true;
-            UnsubscribeApplicationEvents();
-            StopLocate();
-            AbortBatch();
-            DisposePendingInsertion();
-            ClearHoles();
-            _highlighter.Dispose();
-            UnsubscribeLibrary(_library);
-            _library.Dispose();
-            base.OnClosed(e);
         }
 
         private void LogInfo(
@@ -1411,7 +1243,7 @@ namespace SE_HardwareInserter.AddIn.UI
             }
             catch (Exception)
             {
-                // El diagnóstico inyectado no puede alterar el flujo de la ventana.
+                // El diagnóstico inyectado no puede alterar el flujo del panel.
             }
         }
 
@@ -1434,7 +1266,7 @@ namespace SE_HardwareInserter.AddIn.UI
             }
             catch (Exception)
             {
-                // El diagnóstico inyectado no puede alterar el flujo de la ventana.
+                // El diagnóstico inyectado no puede alterar el flujo del panel.
             }
         }
 
@@ -1497,24 +1329,9 @@ namespace SE_HardwareInserter.AddIn.UI
         public string Label { get; }
 
         public string ShortLabel { get; }
-    }
 
-    /// <summary>Diámetro leído de un archivo de la librería y la versión del archivo de la que salió.</summary>
-    internal readonly struct DiameterEntry
-    {
-        public DiameterEntry(DateTime lastWriteUtc, long length, double? diameterMm)
-        {
-            LastWriteUtc = lastWriteUtc;
-            Length = length;
-            DiameterMm = diameterMm;
-        }
-
-        public DateTime LastWriteUtc { get; }
-
-        public long Length { get; }
-
-        /// <summary>Diámetro nominal, o null si el archivo no lo declara o no pudo leerse.</summary>
-        public double? DiameterMm { get; }
+        /// <summary>Nombre que anuncian los lectores de pantalla para el elemento de la lista.</summary>
+        public override string ToString() => Label;
     }
 
     /// <summary>Colocación en curso de un mismo hardware en una serie de agujeros.</summary>
@@ -1585,6 +1402,12 @@ namespace SE_HardwareInserter.AddIn.UI
     {
         public bool IsSelected { get; set; }
         public bool IsExpanded { get; set; }
+
+        /// <summary>Nombre que anuncian los lectores de pantalla.</summary>
+        public abstract string AccessibleName { get; }
+
+        /// <summary>Permite además buscar en el árbol tecleando el nombre.</summary>
+        public override string ToString() => AccessibleName;
     }
 
     /// <summary>Nodo de categoría recursiva en el árbol.</summary>
@@ -1604,28 +1427,46 @@ namespace SE_HardwareInserter.AddIn.UI
         public string Name { get; }
         public string RelativePath { get; }
         public IReadOnlyList<LibraryTreeNode> Children { get; }
+        public override string AccessibleName => Name;
     }
 
     /// <summary>Nodo hoja del árbol: un archivo .par concreto.</summary>
     public sealed class LibraryItemNode : LibraryTreeNode
     {
-        public LibraryItemNode(LibraryItem item, bool isSelected)
+        public LibraryItemNode(LibraryItem item, bool isSelected, double? diameterMm, bool isDimmed)
         {
             Item = item;
-            Label = item.Filename;
             ToolTip = item.RelativePath;
             IsSelected = isSelected;
+            IsDimmed = isDimmed;
+
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            Label = diameterMm.HasValue
+                ? string.Format(culture, "{0}  ·  Ø{1:0.##}", item.Filename, diameterMm.Value)
+                : item.Filename;
+            AccessibleName = item.Filename
+                + (diameterMm.HasValue
+                    ? string.Format(culture, ", diámetro {0:0.##} mm", diameterMm.Value)
+                    : string.Empty)
+                + (isDimmed ? ", no encaja en el agujero seleccionado" : string.Empty);
         }
         public LibraryItem Item { get; }
+
+        /// <summary>Nombre del archivo y, si se conoce, su diámetro nominal.</summary>
         public string Label { get; }
         public string ToolTip { get; }
+
+        /// <summary>No encaja en el grupo de agujeros seleccionado, o no declara su diámetro.</summary>
+        public bool IsDimmed { get; }
+        public override string AccessibleName { get; }
     }
 
     internal sealed class LibraryFolderBuilder
     {
         private readonly Dictionary<string, LibraryFolderBuilder> _folders =
             new Dictionary<string, LibraryFolderBuilder>(StringComparer.OrdinalIgnoreCase);
-        private readonly List<LibraryItem> _items = new List<LibraryItem>();
+        private readonly List<(LibraryItem Item, double? DiameterMm, bool IsDimmed)> _items =
+            new List<(LibraryItem, double?, bool)>();
 
         public LibraryFolderBuilder(string name)
             : this(name, string.Empty)
@@ -1654,9 +1495,9 @@ namespace SE_HardwareInserter.AddIn.UI
             return folder;
         }
 
-        public void AddItem(LibraryItem item)
+        public void AddItem(LibraryItem item, double? diameterMm, bool isDimmed)
         {
-            _items.Add(item);
+            _items.Add((item, diameterMm, isDimmed));
         }
 
         public IReadOnlyList<LibraryTreeNode> CreateChildren(
@@ -1673,32 +1514,16 @@ namespace SE_HardwareInserter.AddIn.UI
                     folder.CreateChildren(selectedRelativePath, expandedFolders, expandAll),
                     expandAll || expandedFolders.Contains(folder.RelativePath))));
             children.AddRange(_items
-                .OrderBy(item => item.Filename, StringComparer.OrdinalIgnoreCase)
-                .Select(item => new LibraryItemNode(
-                    item,
+                .OrderBy(entry => entry.Item.Filename, StringComparer.OrdinalIgnoreCase)
+                .Select(entry => new LibraryItemNode(
+                    entry.Item,
                     string.Equals(
-                        item.RelativePath,
+                        entry.Item.RelativePath,
                         selectedRelativePath,
-                        StringComparison.OrdinalIgnoreCase))));
+                        StringComparison.OrdinalIgnoreCase),
+                    entry.DiameterMm,
+                    entry.IsDimmed)));
             return children;
         }
-    }
-
-    /// <summary>
-    /// Implementación vacía de <see cref="IHardwareLibrary"/> para cuando el usuario aún no ha
-    /// configurado una carpeta raíz válida. Evita que el diálogo falle al arrancar sin configuración.
-    /// </summary>
-    internal sealed class EmptyLibrary : IHardwareLibrary
-    {
-        public string RootPath => string.Empty;
-        public IReadOnlyList<LibraryItem> Items => new List<LibraryItem>();
-        public Exception? LastError => null;
-#pragma warning disable CS0067
-        public event EventHandler? Changed;
-        public event EventHandler<LibraryErrorEventArgs>? Error;
-#pragma warning restore CS0067
-        public void Refresh() { }
-        public void SetRootPath(string rootPath) { }
-        public void Dispose() { }
     }
 }

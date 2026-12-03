@@ -76,7 +76,8 @@ namespace SE_HardwareInserter.Core.Library
             {
                 lock (_stateSync)
                 {
-                    return _items.ToList();
+                    // Cada escaneo crea una lista nueva y la publicada no se vuelve a modificar.
+                    return _items;
                 }
             }
         }

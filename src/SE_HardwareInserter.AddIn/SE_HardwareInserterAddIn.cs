@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using System.Windows.Interop;
 using SE_HardwareInserter.AddIn.UI;
 using SE_HardwareInserter.Core.Diagnostics;
 using SE_HardwareInserter.SolidEdge;
@@ -11,8 +10,9 @@ namespace SE_HardwareInserter.AddIn
     /// <summary>
     /// Add-in COM nativo de Solid Edge para la inserción de hardware (tornillería y anchors) desde
     /// una librería de archivos <c>.par</c> en disco. Se registra como add-in de Solid Edge y aparece
-    /// como un botón en la ribbon del entorno de ensamblaje. Al pulsarlo, abre un diálogo WPF no modal
-    /// (<see cref="HardwarePickerWindow"/>) que se acopla sobre la ventana de Solid Edge.
+    /// como un botón en la ribbon del entorno de ensamblaje. Cada ensamblaje abierto tiene un panel
+    /// acoplable (<see cref="HardwarePickerControl"/>, alojado por <see cref="EdgeBarPageHost"/>) y el
+    /// botón lo trae al frente.
     /// </summary>
     /// <remarks>
     /// Implementa <see cref="ISolidEdgeAddIn"/>, el contrato COM que Solid Edge invoca al cargar/descargar
@@ -41,7 +41,7 @@ namespace SE_HardwareInserter.AddIn
 
         private Application? _application;
         private ISEAddInEvents_Event? _addInEvents;
-        private HardwarePickerWindow? _pickerWindow;
+        private EdgeBarPageHost? _edgeBarPages;
         private SolidEdgeHelper? _solidEdgeHelper;
         private IAppLogger _logger = NullAppLogger.Instance;
         private readonly string _lifecycleOperationId = Guid.NewGuid().ToString("N");
@@ -94,6 +94,15 @@ namespace SE_HardwareInserter.AddIn
 
                 step = "AddCommandBarButton";
                 addInEx.AddCommandBarButton(AssemblyEnvCatId, CommandBarName, CmdInsertarHardware);
+
+                step = "EdgeBar";
+                _edgeBarPages = new EdgeBarPageHost(
+                    _application,
+                    AddInInstance,
+                    _solidEdgeHelper,
+                    _logger,
+                    _lifecycleOperationId,
+                    AssemblyEnvCatId);
                 _logger.Info(_lifecycleOperationId, "connection", "Add-in conectado y comando registrado.");
             }
             catch (Exception ex)
@@ -125,7 +134,7 @@ namespace SE_HardwareInserter.AddIn
         private void OnCommand(int CommandID)
         {
             if (CommandID != CmdInsertarHardware) return;
-            ShowPickerWindow();
+            ShowPanel();
         }
 
         private void OnCommandUpdateUI(
@@ -159,59 +168,16 @@ namespace SE_HardwareInserter.AddIn
             }
         }
 
-        private void ShowPickerWindow()
+        private void ShowPanel()
         {
-            if (_application == null || _solidEdgeHelper == null) return;
-
-            if (_pickerWindow != null && _pickerWindow.IsLoaded)
-            {
-                _pickerWindow.Activate();
-                return;
-            }
-
-            HardwarePickerWindow? window = null;
             try
             {
-                window = new HardwarePickerWindow(_application, _solidEdgeHelper, _logger);
-                var ownerHandle = new IntPtr(_application.hWnd);
-                if (ownerHandle != IntPtr.Zero)
-                {
-                    new WindowInteropHelper(window).Owner = ownerHandle;
-                }
-
-                window.Closed += (_, _) =>
-                {
-                    if (ReferenceEquals(_pickerWindow, window)) _pickerWindow = null;
-                };
-                _pickerWindow = window;
-                window.Show();
-                _logger.Info(_lifecycleOperationId, "window", "Ventana de hardware abierta.");
+                _edgeBarPages?.ShowForActiveDocument();
             }
             catch (Exception ex)
             {
-                _logger.Error(_lifecycleOperationId, "window", "No se pudo abrir la ventana de hardware.", ex);
-                if (ReferenceEquals(_pickerWindow, window)) _pickerWindow = null;
-                try
-                {
-                    window?.Close();
-                }
-                catch
-                {
-                    // La construcción o apertura ya falló; no propagar otro error al callback COM.
-                }
-
-                try
-                {
-                    System.Windows.MessageBox.Show(
-                        "No se pudo abrir SE_HardwareInserter: " + ex.Message,
-                        "SE_HardwareInserter",
-                        System.Windows.MessageBoxButton.OK,
-                        System.Windows.MessageBoxImage.Error);
-                }
-                catch
-                {
-                    // El callback COM no debe romper el host aunque tampoco pueda mostrarse el error.
-                }
+                // El callback COM no debe romper el host.
+                _logger.Error(_lifecycleOperationId, "panel", "No se pudo mostrar el panel de hardware.", ex);
             }
         }
 
@@ -268,15 +234,15 @@ namespace SE_HardwareInserter.AddIn
 
         private void CleanupOwnedState(string phase)
         {
-            var window = _pickerWindow;
-            _pickerWindow = null;
+            var pages = _edgeBarPages;
+            _edgeBarPages = null;
             try
             {
-                window?.CloseForDisconnection();
+                pages?.Dispose();
             }
             catch (Exception ex)
             {
-                _logger.Error(_lifecycleOperationId, phase, "No se pudo cerrar la ventana del add-in.", ex);
+                _logger.Error(_lifecycleOperationId, phase, "No se pudieron retirar los paneles del add-in.", ex);
             }
 
             var addInEvents = _addInEvents;

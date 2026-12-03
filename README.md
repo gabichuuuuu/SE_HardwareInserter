@@ -29,7 +29,9 @@ places it with the matching geometric constraints.
 
 The panel is in Spanish; the labels below are the ones it shows.
 
-1. Click "Insertar Hardware" to open the panel.
+1. Click "Insertar Hardware" to open the panel. It is a dockable Solid Edge pane, next to
+   PathFinder. Once opened, every assembly you
+   switch to gets its own.
 2. Click **"Carpeta..."** and select the root folder containing your `.par` fastener files (they
    can be organized into nested subfolders, reproduced recursively in the tree). This path is remembered for next
    time.
@@ -41,16 +43,16 @@ The panel is in Spanish; the labels below are the ones it shows.
 4. Select a diameter in the list: the tree shows only the hardware that fits it. The nominal
    diameter is read from the custom property `d` of each `.par`, and a part fits when it is
    between 75 % of the hole diameter and the hole diameter. **"Mostrar toda la librería"** also
-   shows what does not fit or has no diameter property.
-5. Select the hardware and click **"Aceptar"** (or double-click it): one is placed in every hole
+   shows, dimmed, what does not fit or has no diameter property.
+5. Select the hardware and click **"Aceptar"** (or double-click it, or press Enter): one is placed in every hole
    of the group, with a planar and an axial relation, and the add-in checks that the head ends
    up against the support face. The head goes in from the counterbore side, from the only side
    with a flat support face, or from the side facing the view; **"Invertir lado de entrada"**
    reverses it. If the shank and seat faces cannot be told apart automatically, the first part
    stays in the assembly and the panel asks for two clicks on it (shank cylinder, then seat
    plane), which are reused for the remaining holes; you can also keep it free or cancel.
-   **"Insertar libre"** inserts the selected hardware without constraints. Closing the panel
-   rolls back a pending insertion. Every file is copied next to the assembly and SHA-256
+   **"Insertar libre"** inserts the selected hardware without constraints. Closing the
+   assembly rolls back a pending insertion; hiding the pane does not. Every file is copied next to the assembly and SHA-256
    verified before it is inserted.
 
 Known limits: only parts placed directly in the active assembly (not inside subassemblies);
@@ -158,7 +160,8 @@ coloca con las restricciones geométricas correspondientes.
 
 ## Primer uso
 
-1. Pulsa "Insertar Hardware" para abrir el panel.
+1. Pulsa "Insertar Hardware" para abrir el panel. Es un panel acoplable de Solid Edge, junto al
+   PathFinder. Una vez abierto, cada ensamblaje al que cambies tiene el suyo.
 2. Pulsa **"Carpeta..."** y selecciona la carpeta raíz donde tienes tus archivos `.par` de
    tornillería (las subcarpetas anidadas se reproducen recursivamente en el árbol). Esta
    ruta se recuerda para la próxima vez.
@@ -170,15 +173,15 @@ coloca con las restricciones geométricas correspondientes.
 4. Selecciona un diámetro de la lista: el árbol muestra solo el hardware que encaja. El diámetro
    nominal se lee de la propiedad personalizada `d` de cada `.par`, y una pieza encaja si está
    entre el 75 % del diámetro del agujero y ese diámetro. **"Mostrar toda la librería"** enseña
-   también lo que no encaja o no declara su diámetro.
-5. Selecciona el hardware y pulsa **"Aceptar"** (o doble clic): se coloca uno en cada agujero del
+   también, atenuado, lo que no encaja o no declara su diámetro.
+5. Selecciona el hardware y pulsa **"Aceptar"** (o doble clic, o Intro): se coloca uno en cada agujero del
    grupo, con relación plana y axial, y el add-in comprueba que la cabeza queda contra la cara de
    apoyo. La cabeza entra por el lado del refrentado, por el único lado con cara plana de apoyo o
    por el lado que mira la vista; **"Invertir lado de entrada"** lo cambia. Si no se distinguen
    automáticamente el vástago y el asiento, la primera pieza se queda en el ensamblaje y el panel
    pide dos clics sobre ella (cilindro del vástago y plano de asiento), que se reutilizan en el
    resto de agujeros; también puedes conservarla libre o cancelar. **"Insertar libre"** inserta el
-   hardware elegido sin restricciones. Cerrar el panel revierte una inserción pendiente. Cada
+   hardware elegido sin restricciones. Cerrar el ensamblaje revierte una inserción pendiente; ocultar el panel, no. Cada
    archivo se copia junto al ensamblaje y se verifica por SHA-256 antes de insertarse.
 
 Límites conocidos: solo piezas colocadas directamente en el ensamblaje activo (no dentro de
