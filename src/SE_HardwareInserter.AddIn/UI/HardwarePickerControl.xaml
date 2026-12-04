@@ -1,0 +1,148 @@
+<UserControl x:Class="SE_HardwareInserter.AddIn.UI.HardwarePickerControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SE_HardwareInserter.AddIn.UI"
+             MinWidth="200"
+             UseLayoutRounding="True"
+             Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
+             Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}">
+    <!-- Pensado para un panel acoplado estrecho: todo en una columna y sin anchos fijos. -->
+    <UserControl.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="MinHeight" Value="24"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,3"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel Margin="8">
+        <!-- Carpeta raíz de la librería -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock DockPanel.Dock="Top" Text="Librería" Style="{StaticResource SectionTitle}"/>
+            <Button DockPanel.Dock="Right" x:Name="BrowseButton" Content="Carpeta..." Margin="6,0,0,0"
+                    Click="BrowseButton_Click"
+                    ToolTip="Elige la carpeta raíz de la librería de hardware."/>
+            <TextBox x:Name="RootPathBox" IsReadOnly="True" VerticalContentAlignment="Center"
+                     AutomationProperties.Name="Carpeta de la librería"/>
+        </DockPanel>
+
+        <!-- Detección de agujeros: qué se selecciona en Solid Edge y qué se ha encontrado -->
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="Agujeros" Style="{StaticResource SectionTitle}"/>
+            <WrapPanel Margin="0,0,0,6">
+                <TextBlock Text="Seleccionar:" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <RadioButton x:Name="ScopeFeatureRadio" Content="Operación" IsChecked="True"
+                             GroupName="DetectionScope" VerticalAlignment="Center" Margin="0,0,12,0"
+                             ToolTip="Clic en una cara del agujero: se toman los agujeros de esa operación."/>
+                <RadioButton x:Name="ScopePartRadio" Content="Pieza"
+                             GroupName="DetectionScope" VerticalAlignment="Center"
+                             ToolTip="Clic en una pieza: se toman todos sus agujeros."/>
+            </WrapPanel>
+            <Button x:Name="DetectButton" Content="Detectar agujeros" Margin="0,0,0,6"
+                    Click="DetectButton_Click"
+                    ToolTip="Activa la selección en Solid Edge. Clic derecho o Intro para terminar."/>
+            <ListBox x:Name="HoleGroupsList" MinHeight="44" MaxHeight="132" DisplayMemberPath="Label"
+                     AutomationProperties.Name="Agujeros detectados, por diámetro"
+                     SelectionChanged="HoleGroupsList_SelectionChanged"/>
+            <DockPanel Margin="0,6,0,0">
+                <Button DockPanel.Dock="Right" x:Name="ClearHolesButton" Content="Vaciar" Margin="6,0,0,0"
+                        VerticalAlignment="Top" Click="ClearHolesButton_Click"
+                        ToolTip="Vacía la lista de agujeros detectados."/>
+                <CheckBox x:Name="FlipSideCheckBox" VerticalAlignment="Center"
+                          ToolTip="En agujeros pasantes con apoyo en los dos lados, coloca la cabeza por el lado contrario al que mira la vista.">
+                    <TextBlock Text="Invertir lado de entrada" TextWrapping="Wrap"/>
+                </CheckBox>
+            </DockPanel>
+        </StackPanel>
+
+        <!-- Filtro de texto y filtro por encaje -->
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <TextBlock Text="Hardware" Style="{StaticResource SectionTitle}"/>
+            <DockPanel>
+                <TextBlock Text="Filtro:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox x:Name="FilterBox" VerticalContentAlignment="Center" MinHeight="22"
+                         TextChanged="FilterBox_TextChanged"
+                         AutomationProperties.Name="Filtrar la librería por nombre"/>
+            </DockPanel>
+            <CheckBox x:Name="ShowAllCheckBox" Margin="0,6,0,0"
+                      Click="ShowAllCheckBox_Click"
+                      ToolTip="Muestra también, atenuado, lo que no encaja en el agujero seleccionado o no declara su diámetro.">
+                <TextBlock Text="Mostrar toda la librería" TextWrapping="Wrap"/>
+            </CheckBox>
+        </StackPanel>
+
+        <!-- Pie: selección guiada, botones de colocación y estado -->
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Border x:Name="GuidedPanel" Visibility="Collapsed" Margin="0,0,0,8" Padding="8"
+                    BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock x:Name="GuidedInstructionsText" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <WrapPanel HorizontalAlignment="Right">
+                        <Button x:Name="PickFacesButton" Content="Seleccionar caras" Margin="0,0,6,4"
+                                Click="PickFacesButton_Click"/>
+                        <Button x:Name="KeepFreeButton" Content="Conservar libre" Margin="0,0,6,4"
+                                Click="KeepFreeButton_Click"/>
+                        <Button x:Name="CancelPendingButton" Content="Cancelar" Margin="0,0,0,4"
+                                Click="CancelPendingButton_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="SelectionInfo" TextWrapping="Wrap" Margin="0,0,0,6"/>
+            <DockPanel Margin="0,0,0,6">
+                <TextBlock Text="Guardar como:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox x:Name="TargetNameBox" VerticalContentAlignment="Center" MinHeight="22"
+                         AutomationProperties.Name="Nombre del archivo de hardware"
+                         ToolTip="Nombre con el que se copia el archivo a la carpeta Hardware del ensamblaje. Por defecto, el de la librería."/>
+            </DockPanel>
+            <Button x:Name="AcceptButton" Content="Aceptar" FontWeight="SemiBold"
+                    Click="AcceptButton_Click" IsEnabled="False"
+                    ToolTip="Coloca el hardware elegido en cada agujero del grupo seleccionado. También con Intro o doble clic en el árbol."/>
+            <Button x:Name="ReplaceButton" Content="Reemplazar seleccionadas" Margin="0,6,0,0"
+                    Click="ReplaceButton_Click" IsEnabled="False"
+                    ToolTip="Cambia las piezas seleccionadas en Solid Edge por el hardware elegido, en la misma posición y con sus relaciones."/>
+            <ProgressBar x:Name="BusyBar" Height="4" Margin="0,6,0,0" Visibility="Collapsed"
+                         AutomationProperties.Name="Trabajando"/>
+            <DockPanel Margin="0,6,0,0">
+                <TextBlock DockPanel.Dock="Left" x:Name="StatusIcon" Text="&#x26A0;" FontWeight="Bold"
+                           Margin="0,0,5,0" Visibility="Collapsed" AutomationProperties.Name="Error"/>
+                <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+        </StackPanel>
+
+        <!-- Árbol de librería -->
+        <TreeView x:Name="LibraryTree" ItemsSource="{Binding}" MinHeight="80"
+                  AutomationProperties.Name="Librería de hardware"
+                  ToolTip="Arrastre un elemento a la ventana del ensamblaje para colocarlo con Solid Edge."
+                  VirtualizingStackPanel.IsVirtualizing="True"
+                  MouseDoubleClick="LibraryTree_MouseDoubleClick"
+                  PreviewMouseLeftButtonDown="LibraryTree_PreviewMouseLeftButtonDown"
+                  PreviewMouseMove="LibraryTree_PreviewMouseMove"
+                  KeyDown="LibraryTree_KeyDown"
+                  SelectedItemChanged="LibraryTree_SelectedItemChanged">
+            <TreeView.ItemContainerStyle>
+                <Style TargetType="TreeViewItem">
+                    <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
+                </Style>
+            </TreeView.ItemContainerStyle>
+            <TreeView.Resources>
+                <HierarchicalDataTemplate DataType="{x:Type local:CategoryNode}"
+                                          ItemsSource="{Binding Children}">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                </HierarchicalDataTemplate>
+                <DataTemplate DataType="{x:Type local:LibraryItemNode}">
+                    <TextBlock x:Name="ItemLabel" Text="{Binding Label}" ToolTip="{Binding ToolTip}"/>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsDimmed}" Value="True">
+                            <Setter TargetName="ItemLabel" Property="Opacity" Value="0.55"/>
+                            <Setter TargetName="ItemLabel" Property="FontStyle" Value="Italic"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </TreeView.Resources>
+        </TreeView>
+    </DockPanel>
+</UserControl>

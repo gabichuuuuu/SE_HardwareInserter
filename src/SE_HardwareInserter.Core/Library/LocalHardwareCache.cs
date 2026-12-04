@@ -1,0 +1,241 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace SE_HardwareInserter.Core.Library
+{
+    /// <summary>Copia local de un archivo de hardware dentro de la carpeta <c>Hardware</c> del ensamblaje.</summary>
+    public sealed class LocalHardwareCopy
+    {
+        internal LocalHardwareCopy(string sha256, string sourceFullPath, string localPath)
+        {
+            Sha256 = sha256;
+            SourceFullPath = sourceFullPath;
+            LocalPath = localPath;
+        }
+
+        /// <summary>SHA-256 completo, en hexadecimal minúscula, de la copia local.</summary>
+        public string Sha256 { get; }
+
+        /// <summary>Ruta absoluta del archivo maestro de la librería.</summary>
+        public string SourceFullPath { get; }
+
+        /// <summary>Ruta absoluta de la copia que se inserta en Solid Edge.</summary>
+        public string LocalPath { get; }
+    }
+
+    /// <summary>
+    /// Copia el hardware a una única carpeta <c>Hardware</c> junto al ensamblaje, sin subcarpetas
+    /// ni archivos auxiliares. Un archivo ya presente con el mismo contenido se reutiliza; nunca se
+    /// sobrescribe uno distinto, porque las piezas ya colocadas apuntan a él: en ese caso la copia
+    /// recibe un sufijo (<c>M8x30 (2).par</c>).
+    /// </summary>
+    public sealed class LocalHardwareCache
+    {
+        private const string HardwareFolderName = "Hardware";
+        private const string TempPrefix = ".copy-";
+        private const string TempExtension = ".tmp";
+        private const int MaxVariants = 999;
+
+        /// <summary>
+        /// Devuelve una copia local verificada de <paramref name="source"/> en
+        /// <c>&lt;ensamblaje&gt;\Hardware</c>. Seguro frente a otra instancia copiando a la vez.
+        /// </summary>
+        public LocalHardwareCopy EnsureLocalCopy(string assemblyDirectory, LibraryItem source)
+        {
+            return EnsureLocalCopy(assemblyDirectory, source, targetFileName: null);
+        }
+
+        /// <summary>
+        /// Igual que <see cref="EnsureLocalCopy(string, LibraryItem)"/>, pero guarda la copia con el
+        /// nombre elegido por el usuario (validado con <see cref="HardwareFileName.Normalize"/>). Un
+        /// nombre explícito nunca recibe sufijo: si ya existe con otro contenido se lanza
+        /// <see cref="IOException"/> para que el usuario elija otro.
+        /// </summary>
+        public LocalHardwareCopy EnsureLocalCopy(string assemblyDirectory, LibraryItem source, string? targetFileName)
+        {
+            if (string.IsNullOrWhiteSpace(assemblyDirectory))
+            {
+                throw new ArgumentException("El directorio del ensamblaje no puede estar vacío.", nameof(assemblyDirectory));
+            }
+            if (source == null) throw new ArgumentNullException(nameof(source));
+
+            var normalizedAssemblyDirectory = Path.GetFullPath(assemblyDirectory);
+            if (!Directory.Exists(normalizedAssemblyDirectory))
+            {
+                throw new DirectoryNotFoundException(
+                    $"No existe el directorio del ensamblaje '{assemblyDirectory}'.");
+            }
+
+            var sourcePath = Path.GetFullPath(source.FullPath);
+            ValidateSource(source, sourcePath);
+            var explicitName = string.IsNullOrWhiteSpace(targetFileName)
+                ? null
+                : HardwareFileName.Normalize(targetFileName!);
+            var fullHash = ComputeSha256(sourcePath);
+
+            var hardwareDirectory = Path.Combine(normalizedAssemblyDirectory, HardwareFolderName);
+            Directory.CreateDirectory(hardwareDirectory);
+            CleanupStaleTemporaries(hardwareDirectory);
+
+            var firstName = explicitName ?? source.Filename;
+            var baseName = Path.GetFileNameWithoutExtension(firstName);
+            var extension = Path.GetExtension(firstName);
+            var maxVariants = explicitName == null ? MaxVariants : 1;
+            for (var variant = 1; variant <= maxVariants; variant++)
+            {
+                var fileName = variant == 1 ? firstName : $"{baseName} ({variant}){extension}";
+                var localPath = Path.Combine(hardwareDirectory, fileName);
+
+                if (!File.Exists(localPath))
+                {
+                    if (TryCreate(sourcePath, localPath, fullHash))
+                    {
+                        return new LocalHardwareCopy(fullHash, sourcePath, localPath);
+                    }
+                    // Otra instancia creó el archivo entretanto: se compara como cualquier existente.
+                }
+
+                if (string.Equals(ComputeSha256(localPath), fullHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new LocalHardwareCopy(fullHash, sourcePath, localPath);
+                }
+            }
+
+            if (explicitName != null)
+            {
+                throw new IOException(
+                    $"Ya existe '{explicitName}' en la carpeta Hardware con otro contenido. Elija otro nombre.");
+            }
+            throw new IOException(
+                $"Hay demasiadas versiones distintas de '{source.Filename}' en '{hardwareDirectory}'.");
+        }
+
+        private static void ValidateSource(LibraryItem source, string sourcePath)
+        {
+            var fileName = Path.GetFileName(sourcePath);
+            if (!string.Equals(fileName, source.Filename, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    "El nombre del elemento no coincide con la ruta del archivo maestro.",
+                    nameof(source));
+            }
+            if (!string.Equals(Path.GetExtension(fileName), ".par", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Solo se admiten archivos .par.", nameof(source));
+            }
+            if (!File.Exists(sourcePath))
+            {
+                throw new FileNotFoundException("No se encuentra el archivo maestro de hardware.", sourcePath);
+            }
+        }
+
+        /// <summary>
+        /// Copia a un temporal, verifica el hash y lo renombra al destino. Devuelve false si el destino
+        /// apareció mientras tanto; <see cref="File.Move(string, string)"/> nunca sobrescribe.
+        /// </summary>
+        private static bool TryCreate(string sourcePath, string localPath, string fullHash)
+        {
+            var directory = Path.GetDirectoryName(localPath)
+                ?? throw new InvalidOperationException("La ruta local no tiene directorio.");
+            var tempPath = Path.Combine(directory, TempPrefix + Guid.NewGuid().ToString("N") + TempExtension);
+            try
+            {
+                CopyAndFlush(sourcePath, tempPath);
+                if (!string.Equals(ComputeSha256(tempPath), fullHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new IOException("El archivo maestro cambió mientras se copiaba; no se insertó nada.");
+                }
+
+                try
+                {
+                    File.Move(tempPath, localPath);
+                    return true;
+                }
+                catch (IOException) when (File.Exists(localPath))
+                {
+                    return false;
+                }
+            }
+            finally
+            {
+                DeleteIfExists(tempPath);
+            }
+        }
+
+        private static void CleanupStaleTemporaries(string hardwareDirectory)
+        {
+            string[] candidates;
+            try
+            {
+                candidates = Directory.GetFiles(
+                    hardwareDirectory,
+                    TempPrefix + "*" + TempExtension,
+                    SearchOption.TopDirectoryOnly);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return;
+            }
+
+            foreach (var candidate in candidates)
+            {
+                try
+                {
+                    using (new FileStream(candidate, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        // La apertura exclusiva confirma que ninguna otra copia lo está escribiendo.
+                    }
+                    File.Delete(candidate);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // Abierto por otra copia en curso: se limpia en un acceso posterior.
+                }
+            }
+        }
+
+        private static void CopyAndFlush(string sourcePath, string destinationPath)
+        {
+            using (var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                source.CopyTo(destination);
+                destination.Flush(flushToDisk: true);
+            }
+        }
+
+        private static string ComputeSha256(string filePath)
+        {
+            // Solid Edge puede tener abierta la copia local: se lee sin exigir acceso exclusivo.
+            using (var stream = new FileStream(
+                filePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete))
+            using (var sha256 = SHA256.Create())
+            {
+                var bytes = sha256.ComputeHash(stream);
+                var builder = new StringBuilder(bytes.Length * 2);
+                foreach (var value in bytes)
+                {
+                    builder.Append(value.ToString("x2"));
+                }
+                return builder.ToString();
+            }
+        }
+
+        private static void DeleteIfExists(string filePath)
+        {
+            try
+            {
+                if (File.Exists(filePath)) File.Delete(filePath);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // La limpieza es best-effort y nunca debe ocultar el error original.
+            }
+        }
+    }
+}
