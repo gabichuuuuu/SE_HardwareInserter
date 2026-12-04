@@ -36,7 +36,7 @@ jobs:
         run: |
           "STAGE_DIRECTORY=$env:RUNNER_TEMP\se-hardware-inserter-stage" >> $env:GITHUB_ENV
       - name: Checkout tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Require exclusive Solid Edge 2022-2026 evidence commit
@@ -132,7 +132,7 @@ jobs:
           "SBOM_TOOL_DIRECTORY=$env:RUNNER_TEMP\sbom-tool" >> $env:GITHUB_ENV
           "SBOM_INPUT_DIRECTORY=$env:RUNNER_TEMP\se-hardware-inserter-sbom-input" >> $env:GITHUB_ENV
       - name: Checkout tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup project .NET from global.json
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
