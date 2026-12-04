@@ -1,0 +1,62 @@
+# Development
+
+SE_HardwareInserter is a COM add-in loaded by Solid Edge (.NET Framework 4.8, x64, C# 9), not a
+standalone app.
+
+| Project | Role |
+| --- | --- |
+| `SE_HardwareInserter.Core` | Domain, library scanning, settings and the local `Hardware` copy. No COM. |
+| `SE_HardwareInserter.SolidEdge` | Hole detection, insertion and relations through the Solid Edge API. |
+| `SE_HardwareInserter.AddIn` | COM lifecycle, WPF panel and the docked pane. |
+| `SE_HardwareInserter.Core.Tests` | xUnit tests for the Core logic. |
+
+## Build and test
+
+```powershell
+dotnet restore SE_HardwareInserter.slnx --locked-mode
+dotnet build src/SE_HardwareInserter.AddIn/SE_HardwareInserter.AddIn.csproj -c Debug -p:Platform=x64 --no-restore
+dotnet test tests/SE_HardwareInserter.Core.Tests/SE_HardwareInserter.Core.Tests.csproj --no-restore
+```
+
+`.\dev\check-prerequisites.ps1` checks the toolchain.
+
+To load a local build in Solid Edge, register it for your user with `dev/register-addin.ps1`
+(`-Config Release` optional) and remove it with `dev/unregister-addin.ps1`. Both edit
+`HKEY_CURRENT_USER`. The COM keys are described in [COM-registration.md](COM-registration.md).
+
+## Dependencies
+
+The four `packages.lock.json` files are committed and every build restores in locked mode. Restore
+without the lock only when updating a dependency on purpose, then review all four lock diffs.
+
+## Installer
+
+Requires [Inno Setup 6.7.3+](https://jrsoftware.org/isinfo.php).
+
+```powershell
+.\dev\check-prerequisites.ps1 -Profile Packaging
+dotnet restore SE_HardwareInserter.slnx --locked-mode
+dotnet build src\SE_HardwareInserter.AddIn\SE_HardwareInserter.AddIn.csproj -c Release -p:Platform=x64 --no-restore
+ISCC.exe /DMyAppVersion=1.0.0 installer\SE_HardwareInserter.iss
+.\dev\smoke-install.ps1 -InstallerPath .\installer\Output\SE_HardwareInserterSetup-1.0.0.exe
+.\dev\smoke-uninstall.ps1
+```
+
+Every CI run also uploads an unsigned installer as the
+`solid-edge-acceptance-candidate-<sha>` artifact.
+
+## CI and releases
+
+Pull requests and pushes to `main` run the Windows x64 build and tests and a CodeQL C# analysis.
+Dependabot proposes NuGet and GitHub Actions updates every week.
+
+Pushing a `vX.Y.Z` tag publishes a signed release. The workflow fails unless:
+
+1. Azure Artifact Signing (Public Trust profile and OIDC federation) is set up. Signing
+   credentials are never stored in the repository.
+2. Real acceptance results `SE2022.json` to `SE2026.json` exist for one source commit, added in a
+   single evidence-only commit, and the tag points at that commit. See
+   [validation/solid-edge/README.md](../validation/solid-edge/README.md).
+
+The release rebuilds from the locked sources, signs the installer and runs the install smoke test
+before publishing it.
