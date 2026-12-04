@@ -116,14 +116,42 @@ begin
   end;
 end;
 
+{ Solid Edge tarda en terminar tras cerrar su ventana y entretanto no aparece en la ROT pero
+  sigue bloqueando las DLL del add-in: se busca también el proceso. Si WMI falla, solo cuenta la ROT. }
+function IsSolidEdgeProcessRunning(): Boolean;
+var
+  Locator: Variant;
+  Service: Variant;
+  Processes: Variant;
+begin
+  Result := False;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Processes := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''Edge.exe''');
+    Result := Processes.Count > 0;
+  except
+    Log('WMI process query failed: ' + GetExceptionMessage);
+    Result := False;
+  end;
+end;
+
 function ConfirmSolidEdgeClosed(const ActionText: String): Boolean;
 begin
-  Result := not IsSolidEdgeRunning();
-  if not Result then
-    MsgBox(
-      'Solid Edge está abierto. Guarde su trabajo y ciérrelo antes de ' + ActionText + '.',
-      mbError,
-      MB_OK);
+  Result := True;
+  while IsSolidEdgeRunning() or IsSolidEdgeProcessRunning() do
+  begin
+    if SuppressibleMsgBox(
+        'Solid Edge está abierto o todavía se está cerrando. Guarde su trabajo, ciérrelo y pulse ' +
+        'Reintentar para ' + ActionText + '.',
+        mbError,
+        MB_RETRYCANCEL,
+        IDCANCEL) <> IDRETRY then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
 end;
 
 function ExtractUninstallerPath(CommandLine: String): String;
