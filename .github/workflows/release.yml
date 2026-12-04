@@ -152,7 +152,7 @@ jobs:
           $hash = (Get-FileHash -LiteralPath "$env:STAGE_DIRECTORY\Interop.SolidEdge.dll" -Algorithm SHA256).Hash
           "sha256=$hash" >> $env:GITHUB_OUTPUT
       - name: Azure login with OIDC
-        uses: azure/login@4c03e4685fe81df2c50d5714c7d93cf39d8deb7f # v3
+        uses: azure/login@7ddb5af1ef8758cf1353cf3b42f940aee27ba21c # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
