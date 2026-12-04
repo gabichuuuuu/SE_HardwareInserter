@@ -1,0 +1,97 @@
+# SE_HardwareInserter
+
+[![CI](https://github.com/gabichuuuuu/SE_HardwareInserter/actions/workflows/ci.yml/badge.svg)](https://github.com/gabichuuuuu/SE_HardwareInserter/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/gabichuuuuu/SE_HardwareInserter/actions/workflows/codeql.yml/badge.svg)](https://github.com/gabichuuuuu/SE_HardwareInserter/actions/workflows/codeql.yml)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+
+**Tornillos, pernos y pasadores en un ensamblaje de Solid Edge en pocos clics.**
+Selecciona una pieza o una operación de agujero: el add-in encuentra sus agujeros, muestra solo el
+hardware que encaja y coloca uno en cada agujero con las relaciones adecuadas.
+
+[English](README.md)
+
+## Qué hace
+
+- **Detecta agujeros**: clic en la pared de un agujero (todos los de esa operación) o en una pieza
+  entera. Se agrupan por diámetro y se resaltan; los que ya tienen hardware se omiten.
+- **Solo lo que encaja**: filtra tu librería de `.par` por el diámetro nominal de cada archivo.
+- **Coloca y restringe**: relación axial y plana, comprobando que la cabeza apoya en su asiento.
+  Si no distingue las caras, te pide dos clics.
+- **Arrastrar y soltar**: arrastra cualquier elemento al ensamblaje y Solid Edge lo coloca con su
+  propio comando.
+- **Reemplazar**: cambia piezas colocadas por otro hardware conservando sus relaciones en lo
+  posible.
+- **Archivos ordenados**: cada pieza usada se copia una sola vez a una carpeta `Hardware` junto al
+  ensamblaje. Nunca sobrescribe un archivo existente.
+
+## Requisitos
+
+- Windows con Solid Edge 2022–2026 (64 bits)
+- .NET Framework 4.8 (incluido en Windows 10/11 actualizados)
+
+## Instalación
+
+1. Descarga `SE_HardwareInserterSetup-<versión>.exe` desde [Releases](../../releases).
+2. Cierra Solid Edge y ejecuta el instalador. No necesita permisos de administrador: se instala
+   solo para tu usuario.
+3. Abre un ensamblaje **guardado en disco**. El botón **Insertar Hardware** está en la ribbon de
+   ensamblaje.
+
+## Primeros pasos
+
+1. Pulsa **Insertar Hardware**. El panel se acopla junto al PathFinder.
+2. Pulsa **Carpeta...** y elige la carpeta raíz de tu librería de `.par` (con subcarpetas). Se
+   recuerda.
+3. Elige **Operación** o **Pieza**, pulsa **Detectar agujeros** y haz clic en el modelo. Clic
+   derecho, Intro o Esc para terminar.
+4. Elige un diámetro de la lista y después el hardware en el árbol.
+5. Pulsa **Aceptar** (o doble clic). **Invertir lado de entrada** cambia el lado por el que entra
+   la cabeza.
+
+También en el panel:
+
+- **Guardar como**: nombre de la copia en `Hardware` (por defecto, el de la librería).
+- **Reemplazar seleccionadas**: selecciona piezas colocadas en Solid Edge, elige el hardware nuevo
+  y pulsa.
+- **Mostrar toda la librería**: enseña también, atenuado, lo que no encaja o no tiene diámetro.
+
+## Preparar la librería
+
+Cada `.par` necesita su diámetro nominal en una propiedad personalizada llamada `d`. Una pieza
+encaja en un agujero si su diámetro está entre el 75 % y el 100 % del diámetro del agujero.
+
+Para que todos los usuarios arranquen con la misma librería, coloca un `defaults.json` junto a las
+DLL instaladas (`%LocalAppData%\SE_HardwareInserter\`):
+
+```json
+{
+  "defaultRootPath": "%USERPROFILE%\\<ruta de la librería>\\Hardware",
+  "diameterPropertyNames": ["d"]
+}
+```
+
+La carpeta elegida con **Carpeta...** tiene prioridad. `diameterPropertyNames` es opcional.
+
+## Límites conocidos
+
+- Solo piezas colocadas directamente en el ensamblaje activo, no dentro de subconjuntos.
+- El hardware necesita una cara plana de asiento: los tornillos avellanados, arrástralos.
+- A un agujero roscado modelado a diámetro de broca se le ofrece el diámetro menor. Usa
+  **Mostrar toda la librería**.
+
+## Solución de problemas
+
+| Problema | Qué hacer |
+| --- | --- |
+| No aparece el botón | Comprueba que existe `HKEY_CURRENT_USER\Software\Solid Edge\Add-Ins\{DC87125A-6DBF-43A5-968B-2578CCBFC158}`; si no, reinstala. |
+| «Guarde el ensamblaje…» | Guarda primero el ensamblaje (Ctrl+S). |
+| Falta una pieza en el árbol | No encaja, no tiene la propiedad `d` o está solo en la nube. Marca **Mostrar toda la librería**. |
+| Cualquier otro | Los logs están en `%LocalAppData%\SE_HardwareInserter\logs`. |
+
+## Desarrollo
+
+Compilación, tests, instalador y release en [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (en inglés).
+
+## Licencia
+
+[MIT](LICENSE)
