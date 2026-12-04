@@ -53,6 +53,9 @@ namespace SE_HardwareInserter.AddIn.UI
         private string? _selectedRelativePath;
         private LibraryItem? _selectedItem;
         private bool _awaitingLibrary;
+        private Point? _dragStart;
+        private LibraryItem? _dragItem;
+        private bool _dragging;
 
         internal HardwarePickerControl(
             SolidEdgeFramework.Application solidEdgeApp,
@@ -249,6 +252,12 @@ namespace SE_HardwareInserter.AddIn.UI
         {
             if (e.NewValue is LibraryItemNode itemNode)
             {
+                // Solo al elegir otro archivo: reconstruir el árbol no debe borrar un nombre escrito.
+                if (!string.Equals(_selectedRelativePath, itemNode.Item.RelativePath, StringComparison.OrdinalIgnoreCase) ||
+                    string.IsNullOrWhiteSpace(TargetNameBox.Text))
+                {
+                    TargetNameBox.Text = System.IO.Path.GetFileNameWithoutExtension(itemNode.Item.Filename);
+                }
                 _selectedRelativePath = itemNode.Item.RelativePath;
                 _selectedItem = itemNode.Item;
             }
@@ -524,6 +533,122 @@ namespace SE_HardwareInserter.AddIn.UI
             }
         }
 
+        private void LibraryTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            _dragStart = null;
+            _dragItem = null;
+            if (e.ClickCount > 1) return;
+            var node = FindLibraryItemNode(e.OriginalSource as DependencyObject);
+            if (node == null) return;
+            _dragStart = e.GetPosition(LibraryTree);
+            _dragItem = node.Item;
+        }
+
+        private async void LibraryTree_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            var item = _dragItem;
+            var start = _dragStart;
+            if (item == null || start == null || _dragging) return;
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                _dragItem = null;
+                _dragStart = null;
+                return;
+            }
+
+            var position = e.GetPosition(LibraryTree);
+            if (Math.Abs(position.X - start.Value.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(position.Y - start.Value.Y) < SystemParameters.MinimumVerticalDragDistance)
+            {
+                return;
+            }
+
+            _dragItem = null;
+            _dragStart = null;
+            await DragHardwareAsync(item);
+        }
+
+        /// <summary>
+        /// Copia el hardware a <c>Hardware/</c> (con el nombre de «Guardar como») y arrastra esa
+        /// copia como archivo: Solid Edge la recibe al soltarla en la ventana del ensamblaje y la
+        /// coloca con su propio comando. El add-in no crea ninguna inserción provisional.
+        /// </summary>
+        private async Task DragHardwareAsync(LibraryItem item)
+        {
+            if (_busy || _pendingInsertion != null || _closed || _forceClosing) return;
+
+            StopLocate();
+            var operationId = Guid.NewGuid().ToString("N");
+            var assemblyFullName = "unavailable";
+            LocalHardwareCopy? localCopy;
+            // Sin SetBusy: deshabilitar el árbol le quitaría el ratón al arrastre en curso.
+            _busy = true;
+            try
+            {
+                var identity = SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
+                assemblyFullName = identity.FullName;
+                localCopy = await CopyToAssemblyAsync(item, operationId, identity);
+            }
+            catch (Exception ex)
+            {
+                LogError(operationId, "drag", "Falló la preparación del arrastre.", ex, assemblyFullName, "unavailable");
+                ErrorStatus = "No se pudo preparar el arrastre: " + ex.Message;
+                return;
+            }
+            finally
+            {
+                _busy = false;
+                UpdateUiState();
+            }
+            if (localCopy == null) return;
+
+            var fileName = System.IO.Path.GetFileName(localCopy.LocalPath);
+            if (System.Windows.Input.Mouse.LeftButton != MouseButtonState.Pressed)
+            {
+                Status = fileName + " está listo en Hardware. Vuelva a arrastrarlo hasta la ventana del ensamblaje.";
+                return;
+            }
+
+            _dragging = true;
+            try
+            {
+                Status = "Suelte " + fileName + " en la ventana del ensamblaje.";
+                var data = new DataObject(DataFormats.FileDrop, new[] { localCopy.LocalPath });
+                var effect = DragDrop.DoDragDrop(LibraryTree, data, DragDropEffects.Copy | DragDropEffects.Link);
+                LogInfo(operationId, "drag", "Arrastre terminado con efecto " + effect + ".", assemblyFullName, localCopy.Sha256);
+                Status = effect == DragDropEffects.None
+                    ? "Arrastre cancelado; no se insertó nada."
+                    : "Solid Edge recibió " + fileName + ". Termine la colocación en Solid Edge.";
+            }
+            catch (Exception ex)
+            {
+                LogError(operationId, "drag", "Falló el arrastre.", ex, assemblyFullName, localCopy.Sha256);
+                ErrorStatus = "Error al arrastrar: " + ex.Message;
+            }
+            finally
+            {
+                _dragging = false;
+            }
+        }
+
+        private static LibraryItemNode? FindLibraryItemNode(DependencyObject? source)
+        {
+            var current = source;
+            while (current != null)
+            {
+                if (current is FrameworkElement element && element.DataContext is LibraryItemNode node &&
+                    (current is TreeViewItem || current is TextBlock))
+                {
+                    return node;
+                }
+                if (current is TreeView) return null;
+                current = current is System.Windows.Media.Visual || current is System.Windows.Media.Media3D.Visual3D
+                    ? System.Windows.Media.VisualTreeHelper.GetParent(current)
+                    : LogicalTreeHelper.GetParent(current);
+            }
+            return null;
+        }
+
         private async void AcceptButton_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _pendingInsertion != null) return;
@@ -582,8 +707,9 @@ namespace SE_HardwareInserter.AddIn.UI
             Status = "Copiando y verificando el archivo de hardware...";
             LogInfo(operationId, "copy", "Comienza la copia local de hardware.", identity.FullName, "unavailable");
             var assemblyDirectory = identity.Directory;
+            var targetName = GetTargetFileName(item);
             var localCopy = await Task.Run(() =>
-                _localHardwareCache.EnsureLocalCopy(assemblyDirectory, item));
+                _localHardwareCache.EnsureLocalCopy(assemblyDirectory, item, targetName));
             LogInfo(operationId, "copy", "Copia local verificada.", identity.FullName, localCopy.Sha256);
 
             if (_forceClosing || _closed)
@@ -838,21 +964,32 @@ namespace SE_HardwareInserter.AddIn.UI
             }
         }
 
-        private async void InsertFreeButton_Click(object sender, RoutedEventArgs e)
+        /// <summary>
+        /// Nombre escrito en «Guardar como», validado; null si coincide con el de la librería (se
+        /// copia con el nombre original y, si hace falta, con sufijo).
+        /// </summary>
+        private string? GetTargetFileName(LibraryItem item)
+        {
+            var text = TargetNameBox.Text?.Trim() ?? string.Empty;
+            if (text.Length == 0) return null;
+            var normalized = HardwareFileName.Normalize(text);
+            return string.Equals(normalized, item.Filename, StringComparison.OrdinalIgnoreCase) ? null : normalized;
+        }
+
+        private async void ReplaceButton_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _pendingInsertion != null) return;
 
             var item = GetSelectedLibraryItem();
             if (item == null)
             {
-                Status = "Seleccione un archivo .par del árbol.";
+                Status = "Elija en el árbol el hardware nuevo.";
                 return;
             }
 
             StopLocate();
             var operationId = Guid.NewGuid().ToString("N");
             var assemblyFullName = "unavailable";
-            var sha256 = "unavailable";
             SetBusy(true);
             try
             {
@@ -860,19 +997,32 @@ namespace SE_HardwareInserter.AddIn.UI
                 assemblyFullName = identity.FullName;
                 var localCopy = await CopyToAssemblyAsync(item, operationId, identity);
                 if (localCopy == null) return;
-                sha256 = localCopy.Sha256;
 
-                var session = _solidEdgeHelper.BeginInsertion(_solidEdgeApp, localCopy.LocalPath, operationId);
-                _pendingInsertion = session;
-                _pendingCleanupOnly = false;
-                session.CommitFree();
-                CompletePendingInsertion();
-                Status = "Insertado libremente: " + item.Filename + ".";
+                var result = OccurrenceReplacement.ReplaceSelected(
+                    _solidEdgeApp, localCopy.LocalPath, _logger, operationId);
+                var newName = System.IO.Path.GetFileName(localCopy.LocalPath);
+                if (result.Replaced == 0 && result.Failed == 0)
+                {
+                    ErrorStatus = "Seleccione en Solid Edge las piezas que quiere reemplazar (piezas directas del ensamblaje).";
+                }
+                else if (result.Failed > 0 || result.UnsolvedRelations > 0 || result.LostRelations > 0)
+                {
+                    var text = "Reemplazadas " + result.Replaced + " por " + newName + ".";
+                    if (result.Failed > 0) text += " Solid Edge rechazó " + result.Failed + ".";
+                    if (result.LostRelations > 0) text += " Se perdieron " + result.LostRelations + " relación(es).";
+                    if (result.UnsolvedRelations > 0) text += " " + result.UnsolvedRelations + " relación(es) sin resolver.";
+                    ErrorStatus = text + " Revíselas en el PathFinder.";
+                }
+                else
+                {
+                    Status = "Reemplazadas " + result.Replaced + " pieza(s) por " + newName + "; relaciones resueltas." +
+                        (result.Skipped > 0 ? " Se ignoraron " + result.Skipped + " elemento(s) que no son piezas directas." : string.Empty);
+                }
             }
             catch (Exception ex)
             {
-                LogError(operationId, "insert", "Falló la inserción libre.", ex, assemblyFullName, sha256);
-                HandlePendingInsertionFailure(ex, "Error al insertar", assemblyFullName, sha256);
+                LogError(operationId, "replace", "Falló el reemplazo de hardware.", ex, assemblyFullName, "unavailable");
+                ErrorStatus = "Error al reemplazar: " + ex.Message;
             }
             finally
             {
@@ -1052,7 +1202,8 @@ namespace SE_HardwareInserter.AddIn.UI
                 && item != null
                 && group != null
                 && group.ConstrainableCount > 0;
-            InsertFreeButton.IsEnabled = normalControlsEnabled && item != null;
+            ReplaceButton.IsEnabled = normalControlsEnabled && item != null;
+            TargetNameBox.IsEnabled = normalControlsEnabled;
 
             if (group == null)
             {

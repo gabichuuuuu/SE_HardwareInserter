@@ -90,14 +90,18 @@
                 </StackPanel>
             </Border>
             <TextBlock x:Name="SelectionInfo" TextWrapping="Wrap" Margin="0,0,0,6"/>
-            <UniformGrid Columns="2">
-                <Button x:Name="InsertFreeButton" Content="Insertar libre" Margin="0,0,3,0"
-                        Click="InsertFreeButton_Click" IsEnabled="False"
-                        ToolTip="Inserta el hardware elegido sin restricciones."/>
-                <Button x:Name="AcceptButton" Content="Aceptar" Margin="3,0,0,0" FontWeight="SemiBold"
-                        Click="AcceptButton_Click" IsEnabled="False"
-                        ToolTip="Coloca el hardware elegido en cada agujero del grupo seleccionado. También con Intro o doble clic en el árbol."/>
-            </UniformGrid>
+            <DockPanel Margin="0,0,0,6">
+                <TextBlock Text="Guardar como:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox x:Name="TargetNameBox" VerticalContentAlignment="Center" MinHeight="22"
+                         AutomationProperties.Name="Nombre del archivo de hardware"
+                         ToolTip="Nombre con el que se copia el archivo a la carpeta Hardware del ensamblaje. Por defecto, el de la librería."/>
+            </DockPanel>
+            <Button x:Name="AcceptButton" Content="Aceptar" FontWeight="SemiBold"
+                    Click="AcceptButton_Click" IsEnabled="False"
+                    ToolTip="Coloca el hardware elegido en cada agujero del grupo seleccionado. También con Intro o doble clic en el árbol."/>
+            <Button x:Name="ReplaceButton" Content="Reemplazar seleccionadas" Margin="0,6,0,0"
+                    Click="ReplaceButton_Click" IsEnabled="False"
+                    ToolTip="Cambia las piezas seleccionadas en Solid Edge por el hardware elegido, en la misma posición y con sus relaciones."/>
             <ProgressBar x:Name="BusyBar" Height="4" Margin="0,6,0,0" Visibility="Collapsed"
                          AutomationProperties.Name="Trabajando"/>
             <DockPanel Margin="0,6,0,0">
@@ -110,8 +114,11 @@
         <!-- Árbol de librería -->
         <TreeView x:Name="LibraryTree" ItemsSource="{Binding}" MinHeight="80"
                   AutomationProperties.Name="Librería de hardware"
+                  ToolTip="Arrastre un elemento a la ventana del ensamblaje para colocarlo con Solid Edge."
                   VirtualizingStackPanel.IsVirtualizing="True"
                   MouseDoubleClick="LibraryTree_MouseDoubleClick"
+                  PreviewMouseLeftButtonDown="LibraryTree_PreviewMouseLeftButtonDown"
+                  PreviewMouseMove="LibraryTree_PreviewMouseMove"
                   KeyDown="LibraryTree_KeyDown"
                   SelectedItemChanged="LibraryTree_SelectedItemChanged">
             <TreeView.ItemContainerStyle>

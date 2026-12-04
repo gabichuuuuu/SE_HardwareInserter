@@ -51,14 +51,23 @@ The panel is in Spanish; the labels below are the ones it shows.
    reverses it. If the shank and seat faces cannot be told apart automatically, the first part
    stays in the assembly and the panel asks for two clicks on it (shank cylinder, then seat
    plane), which are reused for the remaining holes; you can also keep it free or cancel.
-   **"Insertar libre"** inserts the selected hardware without constraints. Closing the
-   assembly rolls back a pending insertion; hiding the pane does not. Every file is copied to a single `Hardware` folder next
+   Closing the assembly rolls back a pending insertion; hiding the pane does not. Every file is copied to a single `Hardware` folder next
    to the assembly, with no subfolders or extra files, and SHA-256 verified before it is
    inserted. An identical file already there is reused; a different file with the same name is
    never overwritten, and the new copy gets a suffix (`M8x30 (2).par`).
+6. **"Guardar como"** sets the file name of the copy in `Hardware` (it defaults to the library
+   name). A name you type never gets a suffix: if it already exists with different content, the
+   panel asks for another one.
+7. **Drag** an item from the tree onto the assembly window to place it without detecting holes:
+   the panel copies it to `Hardware` (with the "Guardar como" name) and Solid Edge places that
+   copy with its own assemble command, where you drop it; add relations there or press Esc to
+   leave it free. If you cancel the drag, the copy stays in `Hardware`.
+8. **"Reemplazar seleccionadas"**: select placed parts in Solid Edge, choose the new hardware in
+   the tree and click it. Each part keeps its position and relations as far as Solid Edge can;
+   the panel reports relations that were lost or left unsolved.
 
 Known limits: only parts placed directly in the active assembly (not inside subassemblies);
-hardware needs a flat seat face, so countersunk screws can only be inserted free and a headless
+hardware needs a flat seat face, so countersunk screws have to be dragged and placed with Solid Edge and a headless
 pin is seated by the end face you pick (it ends up standing on the hole); a tapped hole modelled
 at its tap-drill diameter is offered hardware for that smaller diameter (use "Mostrar toda la
 librería").
@@ -182,16 +191,25 @@ coloca con las restricciones geométricas correspondientes.
    por el lado que mira la vista; **"Invertir lado de entrada"** lo cambia. Si no se distinguen
    automáticamente el vástago y el asiento, la primera pieza se queda en el ensamblaje y el panel
    pide dos clics sobre ella (cilindro del vástago y plano de asiento), que se reutilizan en el
-   resto de agujeros; también puedes conservarla libre o cancelar. **"Insertar libre"** inserta el
-   hardware elegido sin restricciones. Cerrar el ensamblaje revierte una inserción pendiente; ocultar el panel, no. Cada
+   resto de agujeros; también puedes conservarla libre o cancelar. Cerrar el ensamblaje revierte una inserción pendiente; ocultar el panel, no. Cada
    archivo se copia a una única carpeta `Hardware` junto al ensamblaje, sin subcarpetas ni
    archivos auxiliares, y se verifica por SHA-256 antes de insertarse. Si ya hay un archivo
    idéntico se reutiliza; uno distinto con el mismo nombre nunca se sobrescribe y la copia nueva
    lleva sufijo (`M8x30 (2).par`).
+6. **"Guardar como"** fija el nombre del archivo copiado a `Hardware` (por defecto, el de la
+   librería). Un nombre escrito nunca recibe sufijo: si ya existe con otro contenido, el panel
+   pide otro.
+7. **Arrastra** un elemento del árbol a la ventana del ensamblaje para colocarlo sin detectar
+   agujeros: el panel lo copia a `Hardware` (con el nombre de "Guardar como") y Solid Edge coloca
+   esa copia con su propio comando de ensamblar, donde la sueltes; añade allí las relaciones o
+   pulsa Esc para dejarla libre. Si cancelas el arrastre, la copia se queda en `Hardware`.
+8. **"Reemplazar seleccionadas"**: selecciona piezas ya colocadas en Solid Edge, elige el hardware
+   nuevo en el árbol y pulsa el botón. Cada pieza conserva su posición y relaciones en lo que
+   Solid Edge pueda; el panel avisa de las relaciones perdidas o sin resolver.
 
 Límites conocidos: solo piezas colocadas directamente en el ensamblaje activo (no dentro de
 subconjuntos); el hardware necesita una cara plana de asiento, así que los tornillos avellanados
-solo pueden insertarse libres y un pasador sin cabeza se apoya por la cara del extremo que elijas
+hay que arrastrarlos y colocarlos con Solid Edge, y un pasador sin cabeza se apoya por la cara del extremo que elijas
 (queda de pie sobre el agujero); a un agujero roscado modelado a diámetro de broca se le ofrece
 hardware de ese diámetro menor (usa "Mostrar toda la librería").
 

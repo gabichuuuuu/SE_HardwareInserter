@@ -538,7 +538,7 @@ namespace SE_HardwareInserter.SolidEdge
             return GetActiveAssemblyDirectory(application);
         }
 
-        private static AssemblyDocument GetActiveAssemblyOwned(Application application)
+        internal static AssemblyDocument GetActiveAssemblyOwned(Application application)
         {
             var documentType = application.ActiveDocumentType;
             if (documentType != SolidEdgeFramework.DocumentTypeConstants.igAssemblyDocument &&

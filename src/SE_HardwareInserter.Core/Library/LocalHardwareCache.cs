@@ -44,6 +44,17 @@ namespace SE_HardwareInserter.Core.Library
         /// </summary>
         public LocalHardwareCopy EnsureLocalCopy(string assemblyDirectory, LibraryItem source)
         {
+            return EnsureLocalCopy(assemblyDirectory, source, targetFileName: null);
+        }
+
+        /// <summary>
+        /// Igual que <see cref="EnsureLocalCopy(string, LibraryItem)"/>, pero guarda la copia con el
+        /// nombre elegido por el usuario (validado con <see cref="HardwareFileName.Normalize"/>). Un
+        /// nombre explícito nunca recibe sufijo: si ya existe con otro contenido se lanza
+        /// <see cref="IOException"/> para que el usuario elija otro.
+        /// </summary>
+        public LocalHardwareCopy EnsureLocalCopy(string assemblyDirectory, LibraryItem source, string? targetFileName)
+        {
             if (string.IsNullOrWhiteSpace(assemblyDirectory))
             {
                 throw new ArgumentException("El directorio del ensamblaje no puede estar vacío.", nameof(assemblyDirectory));
@@ -59,17 +70,22 @@ namespace SE_HardwareInserter.Core.Library
 
             var sourcePath = Path.GetFullPath(source.FullPath);
             ValidateSource(source, sourcePath);
+            var explicitName = string.IsNullOrWhiteSpace(targetFileName)
+                ? null
+                : HardwareFileName.Normalize(targetFileName!);
             var fullHash = ComputeSha256(sourcePath);
 
             var hardwareDirectory = Path.Combine(normalizedAssemblyDirectory, HardwareFolderName);
             Directory.CreateDirectory(hardwareDirectory);
             CleanupStaleTemporaries(hardwareDirectory);
 
-            var baseName = Path.GetFileNameWithoutExtension(source.Filename);
-            var extension = Path.GetExtension(source.Filename);
-            for (var variant = 1; variant <= MaxVariants; variant++)
+            var firstName = explicitName ?? source.Filename;
+            var baseName = Path.GetFileNameWithoutExtension(firstName);
+            var extension = Path.GetExtension(firstName);
+            var maxVariants = explicitName == null ? MaxVariants : 1;
+            for (var variant = 1; variant <= maxVariants; variant++)
             {
-                var fileName = variant == 1 ? source.Filename : $"{baseName} ({variant}){extension}";
+                var fileName = variant == 1 ? firstName : $"{baseName} ({variant}){extension}";
                 var localPath = Path.Combine(hardwareDirectory, fileName);
 
                 if (!File.Exists(localPath))
@@ -87,6 +103,11 @@ namespace SE_HardwareInserter.Core.Library
                 }
             }
 
+            if (explicitName != null)
+            {
+                throw new IOException(
+                    $"Ya existe '{explicitName}' en la carpeta Hardware con otro contenido. Elija otro nombre.");
+            }
             throw new IOException(
                 $"Hay demasiadas versiones distintas de '{source.Filename}' en '{hardwareDirectory}'.");
         }

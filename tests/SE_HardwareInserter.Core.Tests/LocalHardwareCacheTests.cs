@@ -171,6 +171,46 @@ namespace SE_HardwareInserter.Core.Tests
         }
 
         [Fact]
+        public void EnsureLocalCopy_NombreElegido_GuardaConEseNombreYLoReutiliza()
+        {
+            var item = CreateItem("DIN", "M6.par", "contenido");
+            var cache = new LocalHardwareCache();
+
+            var first = cache.EnsureLocalCopy(_assemblyDirectory, item, "Codigo-123");
+            var second = cache.EnsureLocalCopy(_assemblyDirectory, item, "Codigo-123.par");
+
+            first.LocalPath.Should().Be(Path.Combine(HardwareDirectory, "Codigo-123.par"));
+            second.LocalPath.Should().Be(first.LocalPath);
+            Directory.EnumerateFiles(HardwareDirectory).Should().ContainSingle();
+        }
+
+        [Fact]
+        public void EnsureLocalCopy_NombreElegidoOcupadoConOtroContenido_NoSobrescribeNiAnadeSufijo()
+        {
+            var first = CreateItem("DIN", "M6.par", "contenido-a");
+            var second = CreateItem("DIN", "M8.par", "contenido-b");
+            var cache = new LocalHardwareCache();
+            var existing = cache.EnsureLocalCopy(_assemblyDirectory, first, "Codigo-123");
+
+            Action action = () => cache.EnsureLocalCopy(_assemblyDirectory, second, "Codigo-123");
+
+            action.Should().Throw<IOException>().WithMessage("*Codigo-123.par*");
+            File.ReadAllText(existing.LocalPath).Should().Be("contenido-a");
+            Directory.EnumerateFiles(HardwareDirectory).Should().ContainSingle();
+        }
+
+        [Fact]
+        public void EnsureLocalCopy_NombreElegidoInvalido_RechazaSinCrearCarpeta()
+        {
+            var item = CreateItem("DIN", "M6.par", "contenido");
+
+            Action action = () => new LocalHardwareCache().EnsureLocalCopy(_assemblyDirectory, item, "..\\fuera");
+
+            action.Should().Throw<ArgumentException>();
+            Directory.Exists(HardwareDirectory).Should().BeFalse();
+        }
+
+        [Fact]
         public void EnsureLocalCopy_FuenteInexistente_NoCreaCarpetaHardware()
         {
             var missingPath = Path.Combine(_libraryDirectory, "missing.par");
