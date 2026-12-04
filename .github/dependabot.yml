@@ -9,6 +9,10 @@ updates:
     labels:
       - "dependencies"
       - "development"
+    ignore:
+      # FluentAssertions 8 pasa a la licencia comercial de Xceed y cambia su API.
+      - dependency-name: "FluentAssertions"
+        versions: [">= 8"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -18,3 +22,8 @@ updates:
     labels:
       - "dependencies"
       - "development"
+    groups:
+      # init y analyze deben ir en la misma versión o CodeQL falla.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
