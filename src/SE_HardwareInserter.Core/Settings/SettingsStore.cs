@@ -153,6 +153,22 @@ namespace SE_HardwareInserter.Core.Preferences
             }
         }
 
+        /// <summary>
+        /// Carga las preferencias, aplica <paramref name="change"/> y las guarda, para modificar un
+        /// campo sin perder los demás.
+        /// </summary>
+        public void Update(Action<Settings> change)
+        {
+            if (change == null)
+            {
+                throw new ArgumentNullException(nameof(change));
+            }
+
+            var settings = Load();
+            change(settings);
+            Save(settings);
+        }
+
         private static string BuildAppDataPath(string productDirectoryName)
         {
             var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);

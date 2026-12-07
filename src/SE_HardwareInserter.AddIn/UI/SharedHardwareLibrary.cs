@@ -119,7 +119,7 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 try
                 {
-                    _settingsStore.Save(new Settings { RootPath = rootPath });
+                    _settingsStore.Update(settings => settings.RootPath = rootPath);
                 }
                 catch (Exception ex)
                 {

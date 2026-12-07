@@ -39,7 +39,9 @@ hardware que encaja y coloca uno en cada agujero con las relaciones adecuadas.
 
 ## Primeros pasos
 
-1. Pulsa **Insertar Hardware**. El panel se acopla junto al PathFinder.
+1. Pulsa **Insertar Hardware**. El panel se acopla junto al PathFinder y, desde entonces, se abre
+   solo en cada ensamblaje, también al volver a abrir Solid Edge. Si lo cierras con la X, vuelve
+   con **Insertar Hardware**.
 2. Pulsa **Carpeta...** y elige la carpeta raíz de tu librería de `.par` (con subcarpetas). Se
    recuerda.
 3. Elige **Operación** o **Pieza**, pulsa **Detectar agujeros** y haz clic en el modelo. Clic

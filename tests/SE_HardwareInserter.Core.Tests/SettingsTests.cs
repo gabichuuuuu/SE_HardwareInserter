@@ -64,6 +64,33 @@ namespace SE_HardwareInserter.Core.Tests
         }
 
         [Fact]
+        public void Load_ArchivoSinShowPanel_LoDevuelveDesactivado()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath));
+            File.WriteAllText(_settingsPath, "{\"rootPath\":\"C:\\\\Tornilleria\"}");
+            var store = new SettingsStore(_settingsPath);
+
+            var loaded = store.Load();
+
+            loaded.ShowPanel.Should().BeFalse();
+            loaded.RootPath.Should().Be(@"C:\Tornilleria");
+        }
+
+        [Fact]
+        public void Update_CambiaUnCampo_ConservaLosDemas()
+        {
+            var store = new SettingsStore(_settingsPath);
+            store.Save(new Settings { RootPath = @"C:\Tornilleria" });
+
+            store.Update(settings => settings.ShowPanel = true);
+            store.Update(settings => settings.RootPath = @"D:\Otra");
+
+            var loaded = store.Load();
+            loaded.ShowPanel.Should().BeTrue();
+            loaded.RootPath.Should().Be(@"D:\Otra");
+        }
+
+        [Fact]
         public void Load_JsonCorrupto_LoConservaYDevuelveInstanciaVacia()
         {
             var settingsDirectory = Path.GetDirectoryName(_settingsPath);
