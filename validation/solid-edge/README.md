@@ -9,8 +9,8 @@ result named `SE2022.json` through `SE2026.json`, generated with:
 
 CI publishes `solid-edge-acceptance-candidate-<GITHUB_SHA>` with an unsigned installer and
 `source-commit.txt`. The unsigned candidate is allowed only for this matrix and for the manual
-prereleases described in [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md): release rebuilds the
-same locked source, signs the final binary (therefore changing its SHA-256) and runs the signed
+unsigned releases described in [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md): release rebuilds
+the same locked source, signs the final binary (therefore changing its SHA-256) and runs the signed
 installer smoke. All five matrix entries must reference the same candidate installer SHA-256.
 
 Repeat on Solid Edge 2022, 2023, 2024, 2025 and 2026 from clean checkouts with no untracked files.
