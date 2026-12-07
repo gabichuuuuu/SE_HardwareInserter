@@ -60,3 +60,11 @@ Pushing a `vX.Y.Z` tag publishes a signed release. The workflow fails unless:
 
 The release rebuilds from the locked sources, signs the installer and runs the install smoke test
 before publishing it.
+
+### Unsigned prereleases
+
+Until signing and the full matrix are available, a CI candidate that was tested by hand can be
+published as a GitHub prerelease. Use a tag without the `v` prefix, such as `1.0.0-pre.1`, so
+`release.yml` does not run. Point the tag at the candidate's source commit, attach its installer
+after checking the SHA-256 against the CI artifact, and say in the notes that it is unsigned and
+which Solid Edge versions it was tested on.

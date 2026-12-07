@@ -29,7 +29,10 @@ places one in every hole with the right relations.
 
 ## Installation
 
-1. Download `SE_HardwareInserterSetup-<version>.exe` from [Releases](../../releases).
+1. Download `SE_HardwareInserterSetup-<version>.exe` from [Releases](../../releases). Until the first
+   signed release it is in the [1.0.0 prerelease](../../releases/tag/1.0.0-pre.1), tested on
+   Solid Edge 2026 only. It is unsigned: if Windows SmartScreen warns, click **More info** >
+   **Run anyway**.
 2. Close Solid Edge and run the installer. No administrator rights needed: it installs for your
    user only.
 3. Open an assembly **saved to disk**. The **Insertar Hardware** button is on the assembly ribbon.

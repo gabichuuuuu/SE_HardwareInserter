@@ -31,7 +31,10 @@ hardware que encaja y coloca uno en cada agujero con las relaciones adecuadas.
 
 ## Instalación
 
-1. Descarga `SE_HardwareInserterSetup-<versión>.exe` desde [Releases](../../releases).
+1. Descarga `SE_HardwareInserterSetup-<versión>.exe` desde [Releases](../../releases). Hasta la
+   primera release firmada está en la [prerelease 1.0.0](../../releases/tag/1.0.0-pre.1), probada
+   solo en Solid Edge 2026. No está firmada: si Windows SmartScreen avisa, pulsa
+   **Más información** > **Ejecutar de todas formas**.
 2. Cierra Solid Edge y ejecuta el instalador. No necesita permisos de administrador: se instala
    solo para tu usuario.
 3. Abre un ensamblaje **guardado en disco**. El botón **Insertar Hardware** está en la ribbon de
