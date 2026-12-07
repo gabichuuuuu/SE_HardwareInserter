@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using SE_HardwareInserter.Core.Diagnostics;
+using SE_HardwareInserter.Core.Preferences;
 using SE_HardwareInserter.SolidEdge;
 using SolidEdgeFramework;
 
@@ -11,8 +12,9 @@ namespace SE_HardwareInserter.AddIn.UI
     /// <summary>
     /// Mantiene una página acoplable de Solid Edge (EdgeBar) por ensamblaje y aloja en ella un
     /// <see cref="HardwarePickerControl"/>. Las páginas son por documento: la primera se crea al
-    /// pulsar el botón de la ribbon y, desde entonces, cada ensamblaje que se activa recibe la suya.
-    /// La librería y los diámetros leídos se comparten entre todas.
+    /// pulsar el botón de la ribbon y, desde entonces, cada ensamblaje que se activa recibe la suya,
+    /// también en las siguientes sesiones (<see cref="Settings.ShowPanel"/>). La librería y los
+    /// diámetros leídos se comparten entre todas.
     /// </summary>
     internal sealed class EdgeBarPageHost : IDisposable
     {
@@ -42,6 +44,8 @@ namespace SE_HardwareInserter.AddIn.UI
         private ISEAddInEdgeBarEvents_Event? _events;
         private ISEApplicationEvents_Event? _applicationEvents;
         private bool _requestedByUser;
+        /// <summary>Alguna página se trajo ya al frente en esta sesión de Solid Edge.</summary>
+        private bool _shownThisSession;
         private SharedHardwareLibrary? _library;
         private bool _disposed;
 
@@ -74,6 +78,11 @@ namespace SE_HardwareInserter.AddIn.UI
             _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
             _applicationEvents = (ISEApplicationEvents_Event)application.ApplicationEvents;
             _applicationEvents.AfterActiveDocumentChange += OnAfterActiveDocumentChange;
+
+            // Si el usuario ya abrió el panel en una sesión anterior, vuelve sin pulsar el botón:
+            // en los ensamblajes que se activen y en el que ya esté activo si el add-in se carga tarde.
+            _requestedByUser = LoadShowPanel();
+            if (_requestedByUser) QueueActiveAssemblyPage();
         }
 
         /// <summary>
@@ -86,10 +95,42 @@ namespace SE_HardwareInserter.AddIn.UI
             var document = _application.ActiveDocument;
             if (!(document is SolidEdgeAssembly.AssemblyDocument)) return;
 
-            _requestedByUser = true;
             var page = EnsurePage(document, makeActive: true);
             _edgeBar.SetActivePageEx2(document, PageIndex, ToInt32(page.PageHandle), 0);
             page.Control.Focus();
+            _shownThisSession = true;
+
+            if (!_requestedByUser)
+            {
+                _requestedByUser = true;
+                SaveShowPanel();
+            }
+        }
+
+        private bool LoadShowPanel()
+        {
+            try
+            {
+                return new SettingsStore().Load().ShowPanel;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error(_operationId, "edgebar-settings", "No se pudo leer si el panel debe abrirse solo.", ex);
+                return false;
+            }
+        }
+
+        private void SaveShowPanel()
+        {
+            try
+            {
+                new SettingsStore().Update(settings => settings.ShowPanel = true);
+            }
+            catch (Exception ex)
+            {
+                // El panel sigue disponible en esta sesión; solo se pierde la reapertura automática.
+                _logger.Error(_operationId, "edgebar-settings", "No se pudo guardar que el panel se abra solo.", ex);
+            }
         }
 
         private void OnAddPage(object theDocument)
@@ -133,7 +174,11 @@ namespace SE_HardwareInserter.AddIn.UI
         {
             // Hasta que el usuario pide el panel no se añade nada a sus documentos.
             if (_disposed || !_requestedByUser) return;
+            QueueActiveAssemblyPage();
+        }
 
+        private void QueueActiveAssemblyPage()
+        {
             // La página se crea fuera del callback COM, sobre el documento que siga activo entonces.
             _dispatcher.BeginInvoke(new Action(() =>
             {
@@ -141,7 +186,19 @@ namespace SE_HardwareInserter.AddIn.UI
                 {
                     if (_disposed) return;
                     var document = _application.ActiveDocument;
-                    if (document is SolidEdgeAssembly.AssemblyDocument) EnsurePage(document, makeActive: false);
+                    if (!(document is SolidEdgeAssembly.AssemblyDocument)) return;
+                    if (_shownThisSession)
+                    {
+                        EnsurePage(document, makeActive: false);
+                        return;
+                    }
+
+                    // En una sesión nueva Solid Edge 2026 deja oculta la página añadida sin
+                    // activar, aunque exista: la primera se trae al frente una vez. Después se
+                    // respeta la pestaña que el usuario elija o que cierre con el aspa.
+                    var page = EnsurePage(document, makeActive: true);
+                    _edgeBar.SetActivePageEx2(document, PageIndex, ToInt32(page.PageHandle), 0);
+                    _shownThisSession = true;
                 }
                 catch (COMException) when (!HasOpenDocuments())
                 {

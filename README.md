@@ -38,7 +38,9 @@ places one in every hole with the right relations.
 
 The panel is in Spanish; the labels below are the ones it shows.
 
-1. Click **Insertar Hardware**. The panel docks next to PathFinder.
+1. Click **Insertar Hardware**. The panel docks next to PathFinder and from then on opens by itself
+   in every assembly, also after restarting Solid Edge. If you close it with its X, bring it back
+   with **Insertar Hardware**.
 2. Click **Carpeta...** and choose the root folder of your `.par` library (subfolders included).
    It is remembered.
 3. Choose **Operación** or **Pieza**, click **Detectar agujeros** and click in the model.
