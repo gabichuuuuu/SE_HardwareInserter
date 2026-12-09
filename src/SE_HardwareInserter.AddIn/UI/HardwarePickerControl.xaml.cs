@@ -1491,13 +1491,25 @@ namespace SE_HardwareInserter.AddIn.UI
                 solidEdgeVersion = "unavailable";
             }
 
-            return new Dictionary<string, string>
+            var context = new Dictionary<string, string>
             {
                 ["document"] = assemblyFullName,
                 ["hresult"] = exception == null ? "unavailable" : exception.HResult.ToString(),
                 ["sha256"] = sha256,
                 ["solidEdgeVersion"] = solidEdgeVersion,
             };
+            // Diagnóstico que Core adjunta a la excepción (p. ej. qué paso de la copia negó Windows).
+            if (exception != null)
+            {
+                foreach (System.Collections.DictionaryEntry entry in exception.Data)
+                {
+                    if (entry.Key is string key && entry.Value is string value && !context.ContainsKey(key))
+                    {
+                        context[key] = value;
+                    }
+                }
+            }
+            return context;
         }
     }
 
