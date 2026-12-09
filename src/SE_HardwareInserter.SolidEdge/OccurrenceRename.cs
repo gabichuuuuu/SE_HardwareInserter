@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using SE_HardwareInserter.Core.Diagnostics;
 using SE_HardwareInserter.Core.Library;
 using SolidEdgeAssembly;
@@ -119,7 +120,17 @@ namespace SE_HardwareInserter.SolidEdge
                 var newPath = HardwareRename.PlanTarget(assembly.Path, oldPath, requestedName);
                 var before = SumRelations(assembly, oldPath, out var oldCount, out _);
 
-                SaveCopy(first, newPath);
+                try
+                {
+                    SaveCopy(first, newPath);
+                }
+                catch (COMException ex)
+                {
+                    throw new IOException(
+                        "Solid Edge no pudo guardar «" + Path.GetFileName(newPath) + "» en la carpeta Hardware: " + ex.Message +
+                        " Si Windows no deja escribir en esa carpeta, trabaje con una copia del ensamblaje en otra donde pueda escribir.",
+                        ex);
+                }
                 if (!File.Exists(newPath))
                 {
                     throw new IOException("Solid Edge no creó «" + Path.GetFileName(newPath) + "».");

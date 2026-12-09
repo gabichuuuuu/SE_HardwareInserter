@@ -97,6 +97,7 @@ La carpeta elegida con **Carpeta...** tiene prioridad. `diameterPropertyNames` e
 | --- | --- |
 | No aparece el botón | Comprueba que existe `HKEY_CURRENT_USER\Software\Solid Edge\Add-Ins\{DC87125A-6DBF-43A5-968B-2578CCBFC158}`; si no, reinstala. |
 | «Guarde el ensamblaje…» | Guarda primero el ensamblaje (Ctrl+S). |
+| «Windows no deja escribir en '…\Hardware'» | El add-in copia el hardware junto al ensamblaje y no tiene permiso en esa carpeta (p. ej. una librería compartida de solo lectura). Trabaja con una copia del ensamblaje en una carpeta donde puedas escribir. |
 | Falta una pieza en el árbol | No encaja, no tiene la propiedad `d` o está solo en la nube. Marca **Mostrar toda la librería**. |
 | Cualquier otro | Los logs están en `%LocalAppData%\SE_HardwareInserter\logs`. |
 

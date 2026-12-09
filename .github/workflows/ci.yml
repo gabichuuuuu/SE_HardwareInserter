@@ -20,7 +20,7 @@ env:
   DOTNET_NOLOGO: "1"
   BUILD_OUTPUT: src\SE_HardwareInserter.AddIn\bin\x64\Release\net48
   # Versión del candidato de CI (DLL e instalador). Las releases firmadas la toman del tag.
-  APP_VERSION: "1.0.2"
+  APP_VERSION: "1.0.3"
 
 jobs:
   build-test:
