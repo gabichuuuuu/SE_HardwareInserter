@@ -91,6 +91,16 @@ namespace SE_HardwareInserter.Core.Tests
             LibraryDefaults.ReadDiameterPropertyNames(defaults).Should().Equal("Diametro", "d");
         }
 
+        [Fact]
+        public void ReadCheckForUpdates_SoloFalseLoDesactiva()
+        {
+            LibraryDefaults.ReadCheckForUpdates(Path.Combine(_root, "no-existe.json")).Should().BeTrue();
+            LibraryDefaults.ReadCheckForUpdates(WriteDefaults("{}")).Should().BeTrue();
+            LibraryDefaults.ReadCheckForUpdates(WriteDefaults("no es json")).Should().BeTrue();
+            LibraryDefaults.ReadCheckForUpdates(WriteDefaults("{\"checkForUpdates\":true}")).Should().BeTrue();
+            LibraryDefaults.ReadCheckForUpdates(WriteDefaults("{\"checkForUpdates\":false}")).Should().BeFalse();
+        }
+
         private string WriteDefaults(string content)
         {
             var path = Path.Combine(_root, "defaults.json");

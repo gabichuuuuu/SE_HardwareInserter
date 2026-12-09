@@ -53,7 +53,31 @@ ISCC.exe /DMyAppVersion=1.0.4 installer\SE_HardwareInserter.iss
 
 Every CI run also uploads an unsigned installer as the
 `solid-edge-acceptance-candidate-<sha>` artifact, versioned with `APP_VERSION` from
-`.github/workflows/ci.yml`. Raise it before publishing a new manual release.
+`.github/workflows/ci.yml`, together with its `latest.json`. Raise `APP_VERSION` before publishing a
+new manual release.
+
+The installer accepts `/WAITFORSOLIDEDGE`: instead of asking to close Solid Edge, it waits until
+no `Edge.exe` is left (up to 7 days) and then installs. The add-in's update notice starts it with
+`/SILENT /SUPPRESSMSGBOXES /NORESTART /WAITFORSOLIDEDGE`. `SetupMutex` keeps a second copy from
+running at the same time.
+
+## Update notice
+
+The panel reads `https://github.com/gabichuuuuu/SE_HardwareInserter/releases/latest/download/latest.json`
+once per Solid Edge session (`UpdateNotifier`). If the version is newer than the installed file
+version, it offers to download the installer. The installer URL is built from the manifest's tag,
+always under this repository's releases, and the download is discarded unless its SHA-256 matches.
+`"checkForUpdates": false` in `defaults.json` turns the check off.
+
+`dev/New-UpdateManifest.ps1` writes `latest.json` (`version`, `tag`, `sha256`). **Every release must
+attach it**: if the latest release has none, the check fails silently and nobody is told about the
+update. After publishing, check the public file:
+
+```powershell
+.\dev\New-UpdateManifest.ps1 -InstallerPath .\SE_HardwareInserterSetup-1.0.4.exe -CheckPublished
+```
+
+`release.yml` writes and attaches it for signed releases, with the `v` tag.
 
 ## CI and releases
 
@@ -76,5 +100,6 @@ before publishing it.
 Until signing and the full matrix are available, a CI candidate that was tested by hand can be
 published by hand as a GitHub release (1.0.0 was the first). Use a tag without the `v` prefix,
 such as `1.0.0`, so `release.yml` does not run. Point the tag at the candidate's source commit,
-attach its installer after checking the SHA-256 against the CI artifact, and say in the notes that
-it is unsigned and which Solid Edge versions it was tested on.
+attach its installer and the artifact's `latest.json` after checking the SHA-256 against the CI
+artifact, run the `-CheckPublished` check above, and say in the notes that it is unsigned and which
+Solid Edge versions it was tested on.

@@ -18,6 +18,26 @@
         </Style>
     </UserControl.Resources>
     <DockPanel Margin="8">
+        <!-- Aviso de versión nueva: solo visible cuando la hay -->
+        <Border DockPanel.Dock="Top" x:Name="UpdateBanner" Visibility="Collapsed" Margin="0,0,0,10" Padding="6"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}"
+                Background="{DynamicResource {x:Static SystemColors.InfoBrushKey}}">
+            <StackPanel>
+                <TextBlock x:Name="UpdateMessage" TextWrapping="Wrap"
+                           Foreground="{DynamicResource {x:Static SystemColors.InfoTextBrushKey}}"
+                           AutomationProperties.LiveSetting="Polite"/>
+                <DockPanel Margin="0,4,0,0">
+                    <Button DockPanel.Dock="Right" x:Name="UpdateButton" Content="Actualizar"
+                            Click="UpdateButton_Click"
+                            ToolTip="Descarga el instalador, comprueba que es el publicado y lo instala al cerrar Solid Edge."/>
+                    <TextBlock VerticalAlignment="Center">
+                        <Hyperlink x:Name="UpdateNotesLink" Click="UpdateNotesLink_Click">Novedades</Hyperlink>
+                    </TextBlock>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+
         <!-- Carpeta raíz de la librería -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <TextBlock DockPanel.Dock="Top" Text="Librería" Style="{StaticResource SectionTitle}"/>

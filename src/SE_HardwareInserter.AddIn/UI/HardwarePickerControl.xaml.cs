@@ -13,6 +13,7 @@ using System.Windows.Threading;
 using SE_HardwareInserter.Core.Diagnostics;
 using SE_HardwareInserter.Core.Geometry;
 using SE_HardwareInserter.Core.Library;
+using SE_HardwareInserter.Core.Updates;
 using SE_HardwareInserter.SolidEdge;
 using SolidEdgeFramework;
 
@@ -31,6 +32,7 @@ namespace SE_HardwareInserter.AddIn.UI
         private readonly SolidEdgeHelper _solidEdgeHelper;
         private readonly LocalHardwareCache _localHardwareCache;
         private readonly SharedHardwareLibrary _library;
+        private readonly UpdateNotifier _updates;
         private readonly IAppLogger _logger;
         private readonly DispatcherTimer _filterTimer;
         private readonly List<DetectedHole> _holes = new List<DetectedHole>();
@@ -61,11 +63,13 @@ namespace SE_HardwareInserter.AddIn.UI
             SolidEdgeFramework.Application solidEdgeApp,
             SolidEdgeHelper solidEdgeHelper,
             SharedHardwareLibrary library,
+            UpdateNotifier updates,
             IAppLogger logger)
         {
             _solidEdgeApp = solidEdgeApp ?? throw new ArgumentNullException(nameof(solidEdgeApp));
             _solidEdgeHelper = solidEdgeHelper ?? throw new ArgumentNullException(nameof(solidEdgeHelper));
             _library = library ?? throw new ArgumentNullException(nameof(library));
+            _updates = updates ?? throw new ArgumentNullException(nameof(updates));
             _localHardwareCache = new LocalHardwareCache();
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
@@ -82,9 +86,62 @@ namespace SE_HardwareInserter.AddIn.UI
             _library.Changed += OnLibraryChanged;
             _library.DiametersRead += OnDiametersRead;
             _library.ErrorReported += OnLibraryError;
+            _updates.Changed += OnUpdateChanged;
             SubscribeApplicationEvents();
             RootPathBox.Text = _library.RootPath;
             RefreshTree();
+            RefreshUpdateBanner();
+        }
+
+        private void OnUpdateChanged(object sender, EventArgs e)
+        {
+            if (_closed) return;
+            RefreshUpdateBanner();
+        }
+
+        private void RefreshUpdateBanner()
+        {
+            var manifest = _updates.Manifest;
+            if (manifest == null || _updates.State == UpdateState.None)
+            {
+                UpdateBanner.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            var version = manifest.VersionText;
+            UpdateBanner.Visibility = Visibility.Visible;
+            UpdateButton.Visibility = _updates.State == UpdateState.Scheduled ? Visibility.Collapsed : Visibility.Visible;
+            UpdateButton.IsEnabled = _updates.State == UpdateState.Available || _updates.State == UpdateState.Failed;
+            UpdateMessage.Text = _updates.State switch
+            {
+                UpdateState.Downloading => "Descargando y comprobando la versión " + version + "...",
+                UpdateState.Scheduled => "La versión " + version + " se instalará al cerrar Solid Edge.",
+                UpdateState.Failed => "No se pudo preparar la versión " + version + ": " + _updates.FailureMessage +
+                    " Puede descargarla desde «Novedades».",
+                _ => "Hay una versión nueva: " + version + ".",
+            };
+        }
+
+        private void UpdateButton_Click(object sender, RoutedEventArgs e)
+        {
+            _updates.StartUpdate();
+        }
+
+        private void UpdateNotesLink_Click(object sender, RoutedEventArgs e)
+        {
+            var manifest = _updates.Manifest;
+            if (manifest == null) return;
+            try
+            {
+                using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    UpdateClient.ReleasePageUri(manifest).ToString()) { UseShellExecute = true }))
+                {
+                }
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
+            {
+                ErrorStatus = "No se pudo abrir el navegador: " + UpdateClient.ReleasePageUri(manifest);
+            }
         }
 
         /// <summary>Texto de estado informativo; se anuncia a los lectores de pantalla.</summary>
@@ -1353,6 +1410,7 @@ namespace SE_HardwareInserter.AddIn.UI
             _library.Changed -= OnLibraryChanged;
             _library.DiametersRead -= OnDiametersRead;
             _library.ErrorReported -= OnLibraryError;
+            _updates.Changed -= OnUpdateChanged;
             UnsubscribeApplicationEvents();
             StopLocate();
             AbortBatch();

@@ -109,6 +109,37 @@ namespace SE_HardwareInserter.Core.Preferences
         }
 
         /// <summary>
+        /// Si el add-in debe buscar versiones nuevas en GitHub. Solo <c>"checkForUpdates": false</c>
+        /// lo desactiva; sin archivo, sin el campo o con un archivo ilegible se busca.
+        /// </summary>
+        public static bool ReadCheckForUpdates(string defaultsFilePath)
+        {
+            if (string.IsNullOrWhiteSpace(defaultsFilePath) || !File.Exists(defaultsFilePath)) return true;
+
+            try
+            {
+                DefaultsDocument? document;
+                using (var stream = new FileStream(defaultsFilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    document = new DataContractJsonSerializer(typeof(DefaultsDocument)).ReadObject(stream)
+                        as DefaultsDocument;
+                }
+                return document?.CheckForUpdates != false;
+            }
+            catch (Exception exception) when (
+                exception is IOException ||
+                exception is UnauthorizedAccessException ||
+                exception is SecurityException ||
+                exception is SerializationException ||
+                exception is XmlException ||
+                exception is ArgumentException ||
+                exception is NotSupportedException)
+            {
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Elige la carpeta inicial: la guardada por el usuario si existe; si no, la de la
         /// instalación si existe; si no, ninguna.
         /// </summary>
@@ -127,6 +158,9 @@ namespace SE_HardwareInserter.Core.Preferences
 
             [DataMember(Name = "diameterPropertyNames", Order = 2)]
             public string[]? DiameterPropertyNames { get; set; }
+
+            [DataMember(Name = "checkForUpdates", Order = 3)]
+            public bool? CheckForUpdates { get; set; }
         }
     }
 }

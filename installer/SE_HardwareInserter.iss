@@ -61,6 +61,8 @@ UninstallDisplayIcon={app}\{#AddInDll}
 DisableFinishedPage=no
 ; Deja siempre un log en %TEMP% ("Setup Log *.txt") para diagnosticar sin reinstalar.
 SetupLogging=yes
+; Una sola instalación a la vez: el aviso de actualización puede arrancar el instalador más de una vez.
+SetupMutex=SE_HardwareInserterSetup
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -156,6 +158,43 @@ begin
   end;
 end;
 
+function HasCommandLineSwitch(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ /WAITFORSOLIDEDGE: lo usa el aviso de actualización del add-in, que arranca el instalador con
+  Solid Edge abierto y sus DLL cargadas. En vez de preguntar, espera a que Solid Edge termine (como
+  mucho 7 días) y deja unos segundos para que libere las DLL. }
+function WaitForSolidEdgeToClose(): Boolean;
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  while IsSolidEdgeRunning() or IsSolidEdgeProcessRunning() do
+  begin
+    if Waited >= 7 * 24 * 60 * 12 then
+    begin
+      Log('Solid Edge sigue abierto tras 7 días; no se instala.');
+      Result := False;
+      Exit;
+    end;
+    Sleep(5000);
+    Waited := Waited + 1;
+  end;
+  Log(Format('Solid Edge cerrado tras %d comprobaciones de 5 s.', [Waited]));
+  Sleep(3000);
+  Result := True;
+end;
+
 function ExtractUninstallerPath(CommandLine: String): String;
 var
   ClosingQuote: Integer;
@@ -221,7 +260,10 @@ end;
 
 function InitializeSetup(): Boolean;
 begin
-  Result := ConfirmSolidEdgeClosed('instalar o actualizar SE_HardwareInserter');
+  if HasCommandLineSwitch('/WAITFORSOLIDEDGE') then
+    Result := WaitForSolidEdgeToClose()
+  else
+    Result := ConfirmSolidEdgeClosed('instalar o actualizar SE_HardwareInserter');
   if Result then
     Result := HandlePreviousSameAppId();
 end;
