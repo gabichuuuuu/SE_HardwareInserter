@@ -1,0 +1,239 @@
+<Project>
+  <!--
+    Recursos Win32 del add-in. Solid Edge lee los iconos del botón (SetAddInInfoEx2) y de la
+    página acoplable (AddPageEx2) como recursos nativos de tipo "PNG" del archivo que se le pasa
+    en ResourceFilename, que es esta DLL. Con Win32Resource el compilador ya no genera el
+    VERSIONINFO, así que este .res lo incluye con la versión del build; también lleva el icono de
+    la DLL (lo usa la entrada de desinstalación). Los IDs PNG deben coincidir con
+    NativeResourceIds.cs. Las imágenes las genera dev/New-IconImages.ps1.
+  -->
+  <ItemGroup>
+    <AddInPngResource Include="$(MSBuildThisFileDirectory)Resources\Icons\insert-16.png" ResourceId="101" />
+    <AddInPngResource Include="$(MSBuildThisFileDirectory)Resources\Icons\insert-32.png" ResourceId="102" />
+    <AddInPngResource Include="$(MSBuildThisFileDirectory)Resources\Icons\insert-20.png" ResourceId="103" />
+  </ItemGroup>
+
+  <UsingTask TaskName="WriteAddInNativeResources"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <OutputFile ParameterType="System.String" Required="true" />
+      <PngResources ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <IconFile ParameterType="System.String" Required="true" />
+      <FileVersion ParameterType="System.String" Required="true" />
+      <ProductVersion ParameterType="System.String" Required="true" />
+      <AssemblyVersion ParameterType="System.String" Required="true" />
+      <CompanyName ParameterType="System.String" />
+      <ProductName ParameterType="System.String" />
+      <FileDescription ParameterType="System.String" />
+      <Copyright ParameterType="System.String" />
+      <OriginalFilename ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Class" Language="cs"><![CDATA[
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+public class WriteAddInNativeResources : Microsoft.Build.Utilities.Task
+{
+    [Microsoft.Build.Framework.Required] public string OutputFile { get; set; }
+    [Microsoft.Build.Framework.Required] public Microsoft.Build.Framework.ITaskItem[] PngResources { get; set; }
+    [Microsoft.Build.Framework.Required] public string IconFile { get; set; }
+    [Microsoft.Build.Framework.Required] public string FileVersion { get; set; }
+    [Microsoft.Build.Framework.Required] public string ProductVersion { get; set; }
+    [Microsoft.Build.Framework.Required] public string AssemblyVersion { get; set; }
+    public string CompanyName { get; set; }
+    public string ProductName { get; set; }
+    public string FileDescription { get; set; }
+    public string Copyright { get; set; }
+    [Microsoft.Build.Framework.Required] public string OriginalFilename { get; set; }
+
+    private const ushort RtIcon = 3, RtGroupIcon = 14, RtVersion = 16;
+
+    public override bool Execute()
+    {
+        var res = new MemoryStream();
+        // Un .res empieza con una entrada vacía de 32 bytes.
+        WriteEntry(res, Ordinal(0), Ordinal(0), new byte[0], 0);
+        WriteEntry(res, Ordinal(RtVersion), Ordinal(1), BuildVersionInfo(), 0x0030);
+
+        foreach (var item in PngResources)
+        {
+            ushort id = ushort.Parse(item.GetMetadata("ResourceId"));
+            WriteEntry(res, Text("PNG"), Ordinal(id), File.ReadAllBytes(item.ItemSpec), 0x1030);
+        }
+
+        // Icono de la DLL: cada imagen del .ico es un RT_ICON y el directorio, un RT_GROUP_ICON.
+        byte[] ico = File.ReadAllBytes(IconFile);
+        int count = BitConverter.ToUInt16(ico, 4);
+        var group = new MemoryStream();
+        var gw = new BinaryWriter(group);
+        gw.Write((ushort)0); gw.Write((ushort)1); gw.Write((ushort)count);
+        for (int i = 0; i < count; i++)
+        {
+            int e = 6 + 16 * i;
+            int size = BitConverter.ToInt32(ico, e + 8);
+            int offset = BitConverter.ToInt32(ico, e + 12);
+            byte[] image = new byte[size];
+            Buffer.BlockCopy(ico, offset, image, 0, size);
+            WriteEntry(res, Ordinal(RtIcon), Ordinal((ushort)(i + 1)), image, 0x1010);
+            gw.Write(ico, e, 12);
+            gw.Write((ushort)(i + 1));
+        }
+        gw.Flush();
+        WriteEntry(res, Ordinal(RtGroupIcon), Ordinal(1), group.ToArray(), 0x1030);
+
+        byte[] bytes = res.ToArray();
+        if (File.Exists(OutputFile) && File.ReadAllBytes(OutputFile).SequenceEqual(bytes))
+        {
+            return true;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(OutputFile)));
+        File.WriteAllBytes(OutputFile, bytes);
+        return true;
+    }
+
+    private static byte[] Ordinal(ushort id)
+    {
+        return new byte[] { 0xFF, 0xFF, (byte)id, (byte)(id >> 8) };
+    }
+
+    private static byte[] Text(string name)
+    {
+        return Encoding.Unicode.GetBytes(name.ToUpperInvariant() + "\0");
+    }
+
+    private static void Pad(BinaryWriter w)
+    {
+        while (w.BaseStream.Length % 4 != 0) w.Write((byte)0);
+    }
+
+    private static void WriteEntry(Stream output, byte[] type, byte[] name, byte[] data, ushort memoryFlags)
+    {
+        var header = new MemoryStream();
+        var hw = new BinaryWriter(header);
+        hw.Write(type);
+        hw.Write(name);
+        while ((header.Length + 8) % 4 != 0) hw.Write((byte)0);
+        hw.Write(0);                 // DataVersion
+        hw.Write(memoryFlags);
+        hw.Write((ushort)0);         // Idioma neutro
+        hw.Write(0);                 // Version
+        hw.Write(0);                 // Characteristics
+        hw.Flush();
+
+        var w = new BinaryWriter(output);
+        w.Write(data.Length);
+        w.Write((int)header.Length + 8);
+        w.Write(header.ToArray());
+        w.Write(data);
+        Pad(w);
+        w.Flush();
+    }
+
+    private static ushort[] ParseVersion(string value)
+    {
+        var parts = new ushort[4];
+        string numeric = new string(value.TakeWhile(c => char.IsDigit(c) || c == '.').ToArray());
+        string[] split = numeric.Split(new[] { '.' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < 4 && i < split.Length; i++) parts[i] = ushort.Parse(split[i]);
+        return parts;
+    }
+
+    // Bloque de VS_VERSIONINFO: longitud, longitud del valor, tipo, clave, valor e hijos, alineados a 4.
+    private static byte[] Node(string key, byte[] value, ushort valueLength, bool text, params byte[][] children)
+    {
+        var ms = new MemoryStream();
+        var w = new BinaryWriter(ms);
+        w.Write((ushort)0);
+        w.Write(valueLength);
+        w.Write((ushort)(text ? 1 : 0));
+        w.Write(Encoding.Unicode.GetBytes(key + "\0"));
+        Pad(w);
+        if (value != null) w.Write(value);
+        foreach (var child in children)
+        {
+            Pad(w);
+            w.Write(child);
+        }
+        w.Flush();
+        byte[] block = ms.ToArray();
+        block[0] = (byte)block.Length;
+        block[1] = (byte)(block.Length >> 8);
+        return block;
+    }
+
+    private static byte[] StringNode(string key, string value)
+    {
+        return Node(key, Encoding.Unicode.GetBytes(value + "\0"), (ushort)(value.Length + 1), true);
+    }
+
+    private byte[] BuildVersionInfo()
+    {
+        ushort[] file = ParseVersion(FileVersion);
+        ushort[] product = ParseVersion(ProductVersion);
+        var fixedInfo = new MemoryStream();
+        var f = new BinaryWriter(fixedInfo);
+        f.Write(0xFEEF04BDu);
+        f.Write(0x00010000u);
+        f.Write((uint)(file[0] << 16 | file[1])); f.Write((uint)(file[2] << 16 | file[3]));
+        f.Write((uint)(product[0] << 16 | product[1])); f.Write((uint)(product[2] << 16 | product[3]));
+        f.Write(0x3Fu);   // FileFlagsMask
+        f.Write(0u);      // FileFlags
+        f.Write(0x4u);    // VOS__WINDOWS32
+        f.Write(0x2u);    // VFT_DLL
+        f.Write(0u); f.Write(0u); f.Write(0u);
+        f.Flush();
+
+        string internalName = OriginalFilename;
+        var strings = new[]
+        {
+            StringNode("Comments", ""),
+            StringNode("CompanyName", CompanyName ?? ""),
+            StringNode("FileDescription", FileDescription ?? ""),
+            StringNode("FileVersion", FileVersion),
+            StringNode("InternalName", internalName),
+            StringNode("LegalCopyright", string.IsNullOrEmpty(Copyright) ? " " : Copyright),
+            StringNode("LegalTrademarks", ""),
+            StringNode("OriginalFilename", OriginalFilename),
+            StringNode("ProductName", ProductName ?? ""),
+            StringNode("ProductVersion", ProductVersion),
+            StringNode("Assembly Version", AssemblyVersion),
+        };
+        byte[] table = Node("000004b0", null, 0, true, strings);
+        byte[] stringFileInfo = Node("StringFileInfo", null, 0, true, table);
+        byte[] translation = Node("Translation", new byte[] { 0x00, 0x00, 0xB0, 0x04 }, 4, false);
+        byte[] varFileInfo = Node("VarFileInfo", null, 0, true, translation);
+        return Node("VS_VERSION_INFO", fixedInfo.ToArray(), (ushort)fixedInfo.Length, false, stringFileInfo, varFileInfo);
+    }
+}
+]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="WriteAddInNativeResources" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <AddInNativeResourceFile>$(IntermediateOutputPath)$(AssemblyName).native.res</AddInNativeResourceFile>
+    </PropertyGroup>
+    <WriteAddInNativeResources
+      OutputFile="$(AddInNativeResourceFile)"
+      PngResources="@(AddInPngResource)"
+      IconFile="$(MSBuildThisFileDirectory)Resources\Icons\SE_HardwareInserter.ico"
+      FileVersion="$(FileVersion)"
+      ProductVersion="$(InformationalVersion)"
+      AssemblyVersion="$(AssemblyVersion)"
+      CompanyName="$(Company)"
+      ProductName="$(Product)"
+      FileDescription="$(AssemblyTitle)"
+      Copyright="$(Copyright)"
+      OriginalFilename="$(TargetFileName)" />
+    <PropertyGroup>
+      <Win32Resource>$(AddInNativeResourceFile)</Win32Resource>
+    </PropertyGroup>
+    <ItemGroup>
+      <FileWrites Include="$(AddInNativeResourceFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -24,6 +24,15 @@ To load a local build in Solid Edge, register it for your user with `dev/registe
 (`-Config Release` optional) and remove it with `dev/unregister-addin.ps1`. Both edit
 `HKEY_CURRENT_USER`. The COM keys are described in [COM-registration.md](COM-registration.md).
 
+## Icon
+
+The button, docked-pane and installer icons are drawn by `dev/New-IconImages.ps1` into
+`src/SE_HardwareInserter.AddIn/Resources/Icons` (committed). At build time
+`NativeResources.targets` packs those PNGs, the `.ico` and a `VERSIONINFO` with the build's version
+into a Win32 `.res` that is embedded in the add-in DLL, where Solid Edge reads the icons. To change
+the icon, edit the script, run it and commit the new images. If the icons or commands change, raise
+`GuiVersion` in the add-in so Solid Edge drops the ribbon it has stored.
+
 ## Dependencies
 
 The four `packages.lock.json` files are committed and every build restores in locked mode. Restore
@@ -37,13 +46,14 @@ Requires [Inno Setup 6.7.3+](https://jrsoftware.org/isinfo.php).
 .\dev\check-prerequisites.ps1 -Profile Packaging
 dotnet restore SE_HardwareInserter.slnx --locked-mode
 dotnet build src\SE_HardwareInserter.AddIn\SE_HardwareInserter.AddIn.csproj -c Release -p:Platform=x64 --no-restore
-ISCC.exe /DMyAppVersion=1.0.0 installer\SE_HardwareInserter.iss
-.\dev\smoke-install.ps1 -InstallerPath .\installer\Output\SE_HardwareInserterSetup-1.0.0.exe
+ISCC.exe /DMyAppVersion=1.0.1 installer\SE_HardwareInserter.iss
+.\dev\smoke-install.ps1 -InstallerPath .\installer\Output\SE_HardwareInserterSetup-1.0.1.exe
 .\dev\smoke-uninstall.ps1
 ```
 
 Every CI run also uploads an unsigned installer as the
-`solid-edge-acceptance-candidate-<sha>` artifact.
+`solid-edge-acceptance-candidate-<sha>` artifact, versioned with `APP_VERSION` from
+`.github/workflows/ci.yml`. Raise it before publishing a new manual release.
 
 ## CI and releases
 

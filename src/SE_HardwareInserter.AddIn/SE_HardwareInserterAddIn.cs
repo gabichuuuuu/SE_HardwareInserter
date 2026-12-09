@@ -10,7 +10,7 @@ namespace SE_HardwareInserter.AddIn
     /// <summary>
     /// Add-in COM nativo de Solid Edge para la inserción de hardware (tornillería y anchors) desde
     /// una librería de archivos <c>.par</c> en disco. Se registra como add-in de Solid Edge y aparece
-    /// como un botón en la ribbon del entorno de ensamblaje. Cada ensamblaje abierto tiene un panel
+    /// como un botón en la pestaña Add Ins del entorno de ensamblaje. Cada ensamblaje abierto tiene un panel
     /// acoplable (<see cref="HardwarePickerControl"/>, alojado por <see cref="EdgeBarPageHost"/>) y el
     /// botón lo trae al frente.
     /// </summary>
@@ -30,11 +30,11 @@ namespace SE_HardwareInserter.AddIn
         /// <summary>GUID del entorno de ensamblaje de Solid Edge (SolidEdgeSDK.EnvironmentCategories.Assembly).</summary>
         private const string AssemblyEnvCatId = "{26618395-09D6-11d1-BA07-080036230602}";
 
-        /// <summary>Nombre de la categoría/pestaña donde aparece el botón en la ribbon de Solid Edge.</summary>
+        /// <summary>Categoría del comando: Solid Edge la muestra como grupo de la pestaña Add Ins (Complementos).</summary>
         private const string RibbonCategory = "Hardware";
 
-        /// <summary>Nombre del grupo/botón dentro de la categoría de la ribbon.</summary>
-        private const string CommandBarName = "Inserción";
+        /// <summary>Versión de la interfaz del add-in que Solid Edge compara con la guardada.</summary>
+        private const int GuiVersion = 2;
 
         /// <summary>ID numérico del comando "Insertar Hardware" (cualquier valor &gt; 32768 sirve; los &lt; 32768 son de SE).</summary>
         private const int CmdInsertarHardware = 33000;
@@ -71,30 +71,39 @@ namespace SE_HardwareInserter.AddIn
                 _addInEvents.OnCommand += OnCommand;
                 _addInEvents.OnCommandUpdateUI += OnCommandUpdateUI;
 
+                // Solid Edge guarda en HKCU la interfaz de cada add-in (Toolbars, GuiVersion) y
+                // la descarta cuando GuiVersion cambia: súbela si cambian los comandos, su sitio o
+                // sus iconos. La 1 retiró la pestaña «Hardware» de AddCommandBarButton y la 2
+                // trae el icono del botón.
+                step = "GuiVersion";
+                addInEx.GuiVersion = GuiVersion;
+
                 // Registrar el comando en la ribbon del entorno de ensamblaje.
-                step = "SetAddInInfoEx";
+                step = "SetAddInInfoEx2";
                 // Formato de Solid Edge: "nombre interno\ntexto del botón\ntooltip".
                 Array commandNames = new string[]
                 {
                     "SEHardwareInserter_Insert\nInsertar Hardware\nInserta tornillería desde la librería local",
                 };
                 Array commandIds = new int[] { CmdInsertarHardware };
-
-                addInEx.SetAddInInfoEx(
+                // Con icono, el estilo automático lo pinta pequeño y sin texto: icono grande y
+                // texto debajo, validado en SE 2026. Los monocromos -1 no se usan.
+                Array buttonStyles = new int[] { (int)SeButtonStyle.seButtonIconAndCaptionBelow };
+                ((ISEAddInEx2)AddInInstance).SetAddInInfoEx2(
                     ResourceFilename: GetType().Assembly.Location,
                     EnvironmentCatID: AssemblyEnvCatId,
                     CategoryName: RibbonCategory,
-                    IDColorBitmapMedium: 0,
-                    IDColorBitmapLarge: 0,
-                    IDMonochromeBitmapMedium: 0,
-                    IDMonochromeBitmapLarge: 0,
+                    IDColorBitmapMedium: NativeResourceIds.InsertButtonMedium,
+                    IDColorBitmapLarge: NativeResourceIds.InsertButtonLarge,
+                    IDMonochromeBitmapMedium: -1,
+                    IDMonochromeBitmapLarge: -1,
                     NumberOfCommands: 1,
                     CommandNames: ref commandNames,
-                    CommandIDs: ref commandIds);
+                    CommandIDs: ref commandIds,
+                    CommandButtonStyles: ref buttonStyles);
 
-                step = "AddCommandBarButton";
-                addInEx.AddCommandBarButton(AssemblyEnvCatId, CommandBarName, CmdInsertarHardware);
-
+                // Sin AddCommandBarButton: crearía una pestaña propia con el mismo botón que Solid
+                // Edge ya pone en Add Ins, y el usuario lo vería en dos sitios.
                 step = "EdgeBar";
                 _edgeBarPages = new EdgeBarPageHost(
                     _application,

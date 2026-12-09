@@ -36,8 +36,9 @@ hardware que encaja y coloca uno en cada agujero con las relaciones adecuadas.
    pulsa **Más información** > **Ejecutar de todas formas**.
 2. Cierra Solid Edge y ejecuta el instalador. No necesita permisos de administrador: se instala
    solo para tu usuario.
-3. Abre un ensamblaje **guardado en disco**. El botón **Insertar Hardware** está en la ribbon de
-   ensamblaje.
+3. Abre un ensamblaje **guardado en disco**. El botón **Insertar Hardware** (un tornillo con un **+**
+   naranja) está en la pestaña **Add Ins** (Complementos) de la ribbon de ensamblaje, grupo
+   **Hardware**.
 
 ## Primeros pasos
 
