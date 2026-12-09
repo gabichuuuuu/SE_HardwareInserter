@@ -56,6 +56,33 @@ validó el conjunto, no cuál de las tres es imprescindible. Validado el 22 de n
 (226.00.00.106) con un registro limpio hecho por `dev/register-addin.ps1`: el add-in conecta al
 entrar en el entorno de ensamblaje y crea la pestaña «Hardware».
 
+Desde el 9 de diciembre de 2026 el add-in ya no llama a `AddCommandBarButton`: esa llamada creaba
+la pestaña «Hardware» con el mismo botón que Solid Edge pone por `SetAddInInfoEx` en la pestaña
+Add Ins (grupo con el nombre de la categoría). El botón queda solo en Add Ins.
+
+Solid Edge guarda la barra creada así en
+`HKCU\Software\Siemens\Solid Edge\Version 226\Assembly\Toolbars\ToolbarN` (`Name` =
+`Inserción___{CLSID}`) y la vuelve a mostrar aunque el add-in ya no la cree. Junto a ella guarda
+`...\Assembly\AddIns\{CLSID}\GuiVersion`. El add-in fija `GuiVersion` (1 en ese cambio, hoy 2: ver «Iconos»): al no coincidir con el
+valor guardado (0 hasta la 1.0.0), Solid Edge descarta la interfaz guardada del add-in y la
+pestaña desaparece al actualizar, sin tocar el registro a mano. Validado en SE 2026 (226.00.00.106)
+el 9 de diciembre de 2026: con la barra antigua guardada, el primer arranque ya no muestra la
+pestaña «Hardware», Add Ins muestra el grupo «Hardware» con «Insertar Hardware», y al salir queda
+`GuiVersion=1` sin barra del add-in. Si en el futuro cambian los comandos o su sitio, sube
+`GuiVersion`.
+
+## Iconos
+
+El botón se registra con `ISEAddInEx2.SetAddInInfoEx2`, con `ResourceFilename` = la DLL del
+add-in, `IDColorBitmapMedium` 101 (16 px), `IDColorBitmapLarge` 102 (32 px), monocromos `-1` y
+estilo `seButtonIconAndCaptionBelow` (5). La página acoplable pasa 103 (20 px) como `nBitmapID` de
+`AddPageEx2`. Los tres son recursos Win32 de tipo personalizado `"PNG"` con alfa, incrustados por
+`NativeResources.targets` (IDs en `NativeResourceIds.cs`). Validado en SE 2026 (226.00.00.106) el 9
+de diciembre de 2026: con `SetAddInInfoEx` y estilo automático el icono sale pequeño y sin texto;
+con el estilo 5 sale grande con «Insertar Hardware» debajo; la pestaña del panel muestra el icono y
+el título completo. No se probaron recursos `RT_BITMAP` ni otros tamaños. `GuiVersion` pasó a 2
+para que Solid Edge rehaga el botón guardado sin icono.
+
 El instalador valida por lectura estos valores y activa el CLSID antes de dar la instalación por
 correcta. La desinstalación elimina únicamente las claves anteriores y los cuatro binarios
 empaquetados. La migración solo intenta retirar estos archivos conocidos de

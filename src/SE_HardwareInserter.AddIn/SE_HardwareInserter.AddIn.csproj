@@ -20,6 +20,8 @@
     <ProjectReference Include="..\SE_HardwareInserter.SolidEdge\SE_HardwareInserter.SolidEdge.csproj" />
   </ItemGroup>
 
+  <Import Project="NativeResources.targets" />
+
   <ItemGroup>
     <PackageReference Include="Interop.SolidEdge">
       <EmbedInteropTypes>false</EmbedInteropTypes>

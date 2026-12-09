@@ -232,7 +232,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 document,
                 _resourceFilename,
                 PageIndex,
-                0,
+                NativeResourceIds.EdgeBarPage,
                 PageTooltip,
                 PageTitle,
                 PageTooltip,

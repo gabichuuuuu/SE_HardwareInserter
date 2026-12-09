@@ -34,7 +34,8 @@ places one in every hole with the right relations.
    **More info** > **Run anyway**.
 2. Close Solid Edge and run the installer. No administrator rights needed: it installs for your
    user only.
-3. Open an assembly **saved to disk**. The **Insertar Hardware** button is on the assembly ribbon.
+3. Open an assembly **saved to disk**. The **Insertar Hardware** button (a bolt with an orange
+   **+**) is on the **Add Ins** tab of the assembly ribbon, in the **Hardware** group.
 
 ## Quick start
 
