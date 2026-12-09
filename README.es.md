@@ -25,6 +25,8 @@ hardware que encaja y coloca uno en cada agujero con las relaciones adecuadas.
   relaciones.
 - **Archivos ordenados**: cada pieza usada se copia una sola vez a una carpeta `Hardware` junto al
   ensamblaje. Nunca sobrescribe un archivo existente.
+- **Actualizaciones**: si hay una versión nueva, el panel lo avisa y la instala con un clic al cerrar
+  Solid Edge.
 
 ## Requisitos
 
@@ -34,13 +36,24 @@ hardware que encaja y coloca uno en cada agujero con las relaciones adecuadas.
 ## Instalación
 
 1. Descarga `SE_HardwareInserterSetup-<versión>.exe` desde la [última release](../../releases/latest).
-   La 1.0.0 no está firmada y solo se ha probado en Solid Edge 2026: si Windows SmartScreen avisa,
-   pulsa **Más información** > **Ejecutar de todas formas**.
+   Las releases no están firmadas y solo se han probado en Solid Edge 2026: si Windows SmartScreen
+   avisa, pulsa **Más información** > **Ejecutar de todas formas**.
 2. Cierra Solid Edge y ejecuta el instalador. No necesita permisos de administrador: se instala
    solo para tu usuario.
 3. Abre un ensamblaje **guardado en disco**. El botón **Insertar Hardware** (un tornillo con un **+**
    naranja) está en la pestaña **Add Ins** (Complementos) de la ribbon de ensamblaje, grupo
    **Hardware**.
+
+### Actualizaciones
+
+Al abrir el primer panel de cada sesión de Solid Edge, el add-in consulta en GitHub el `latest.json`
+de la [última release](../../releases/latest). Si hay una versión más nueva, el panel muestra
+**Hay una versión nueva** con **Actualizar** y **Novedades**. **Actualizar** descarga el instalador,
+comprueba que su SHA-256 es el publicado y lo deja esperando: se instala solo al cerrar Solid Edge.
+
+La consulta es una petición HTTPS anónima a `github.com`, con un User-Agent genérico y sin datos del
+equipo ni del usuario. Sin red, o si falla, no se muestra nada. Para desactivarla, pon
+`"checkForUpdates": false` en `defaults.json` (ver [Preparar la librería](#preparar-la-librería)).
 
 ## Primeros pasos
 
@@ -78,11 +91,13 @@ DLL instaladas (`%LocalAppData%\SE_HardwareInserter\`):
 ```json
 {
   "defaultRootPath": "%USERPROFILE%\\<ruta de la librería>\\Hardware",
-  "diameterPropertyNames": ["d"]
+  "diameterPropertyNames": ["d"],
+  "checkForUpdates": true
 }
 ```
 
-La carpeta elegida con **Carpeta...** tiene prioridad. `diameterPropertyNames` es opcional.
+La carpeta elegida con **Carpeta...** tiene prioridad. `diameterPropertyNames` y `checkForUpdates`
+son opcionales; `"checkForUpdates": false` desactiva el aviso de actualizaciones.
 
 ## Límites conocidos
 

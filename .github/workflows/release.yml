@@ -285,10 +285,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Manifiesto del aviso de actualización del add-in, con el hash del instalador firmado.
+          $installer = Join-Path $env:RELEASE_DIRECTORY $env:INSTALLER_NAME
+          $manifest = Join-Path $env:RELEASE_DIRECTORY 'latest.json'
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          $json = [ordered]@{ version = $env:VERSION; tag = $env:RELEASE_TAG; sha256 = $hash } | ConvertTo-Json
+          [IO.File]::WriteAllText($manifest, $json, [Text.UTF8Encoding]::new($false))
           $assets = @(
-            (Join-Path $env:RELEASE_DIRECTORY $env:INSTALLER_NAME),
+            $installer,
             (Join-Path $env:RELEASE_DIRECTORY $env:SBOM_NAME),
-            (Join-Path $env:RELEASE_DIRECTORY $env:CHECKSUMS_NAME)
+            (Join-Path $env:RELEASE_DIRECTORY $env:CHECKSUMS_NAME),
+            $manifest
           )
           foreach ($asset in $assets) {
             if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) {

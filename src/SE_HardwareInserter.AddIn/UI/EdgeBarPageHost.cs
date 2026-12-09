@@ -47,6 +47,7 @@ namespace SE_HardwareInserter.AddIn.UI
         /// <summary>Alguna página se trajo ya al frente en esta sesión de Solid Edge.</summary>
         private bool _shownThisSession;
         private SharedHardwareLibrary? _library;
+        private UpdateNotifier? _updates;
         private bool _disposed;
 
         public EdgeBarPageHost(
@@ -254,7 +255,8 @@ namespace SE_HardwareInserter.AddIn.UI
             try
             {
                 _library ??= new SharedHardwareLibrary();
-                control = new HardwarePickerControl(_application, _solidEdgeHelper, _library, _logger);
+                _updates ??= new UpdateNotifier(_logger);
+                control = new HardwarePickerControl(_application, _solidEdgeHelper, _library, _updates, _logger);
                 GetClientRect(pageHandle, out var bounds);
                 var parameters = new HwndSourceParameters("SE_HardwareInserter")
                 {
@@ -380,6 +382,8 @@ namespace SE_HardwareInserter.AddIn.UI
 
             _library?.Dispose();
             _library = null;
+            _updates?.Dispose();
+            _updates = null;
         }
 
         [DllImport("user32.dll")]

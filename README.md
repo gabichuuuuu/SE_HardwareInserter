@@ -22,6 +22,8 @@ places one in every hole with the right relations.
 - **Rename**: give placed hardware a new file name without breaking links or relations.
 - **Tidy files**: every part used is copied once into a `Hardware` folder next to the assembly.
   Existing files are never overwritten.
+- **Updates**: when a new version is out, the panel says so and installs it in one click when
+  Solid Edge closes.
 
 ## Requirements
 
@@ -31,12 +33,24 @@ places one in every hole with the right relations.
 ## Installation
 
 1. Download `SE_HardwareInserterSetup-<version>.exe` from the [latest release](../../releases/latest).
-   Release 1.0.0 is unsigned and tested on Solid Edge 2026 only: if Windows SmartScreen warns, click
+   Releases are unsigned and tested on Solid Edge 2026 only: if Windows SmartScreen warns, click
    **More info** > **Run anyway**.
 2. Close Solid Edge and run the installer. No administrator rights needed: it installs for your
    user only.
 3. Open an assembly **saved to disk**. The **Insertar Hardware** button (a bolt with an orange
    **+**) is on the **Add Ins** tab of the assembly ribbon, in the **Hardware** group.
+
+### Updates
+
+When the first panel of each Solid Edge session opens, the add-in reads `latest.json` from the
+[latest release](../../releases/latest) on GitHub. If a newer version exists, the panel shows
+**Hay una versión nueva** with **Actualizar** (update) and **Novedades** (release notes). **Actualizar**
+downloads the installer, checks that its SHA-256 matches the published one and leaves it waiting: it
+installs by itself when Solid Edge closes.
+
+The check is an anonymous HTTPS request to `github.com` with a generic User-Agent and no machine or
+user data. Without network, or if it fails, nothing is shown. To turn it off, set
+`"checkForUpdates": false` in `defaults.json` (see [Preparing the library](#preparing-the-library)).
 
 ## Quick start
 
@@ -75,11 +89,13 @@ To give every user the same library, place a `defaults.json` next to the install
 ```json
 {
   "defaultRootPath": "%USERPROFILE%\\<library path>\\Hardware",
-  "diameterPropertyNames": ["d"]
+  "diameterPropertyNames": ["d"],
+  "checkForUpdates": true
 }
 ```
 
-A folder chosen with **Carpeta...** takes precedence. `diameterPropertyNames` is optional.
+A folder chosen with **Carpeta...** takes precedence. `diameterPropertyNames` and `checkForUpdates`
+are optional; `"checkForUpdates": false` turns the update notice off.
 
 ## Known limits
 
