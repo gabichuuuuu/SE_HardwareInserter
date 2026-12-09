@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,6 +38,24 @@ namespace SE_HardwareInserter.Core.Library
         private const string TempPrefix = ".copy-";
         private const string TempExtension = ".tmp";
         private const int MaxVariants = 999;
+
+        /// <summary>Clave de <see cref="Exception.Data"/> con el paso de la copia que Windows denegó.</summary>
+        internal const string StepDataKey = "copyStep";
+
+        /// <summary>Paso denegado: crear la carpeta <c>Hardware</c>.</summary>
+        internal const string CreateDirectoryStep = "create-directory";
+
+        /// <summary>Paso denegado: escribir la copia dentro de <c>Hardware</c>.</summary>
+        internal const string WriteCopyStep = "write-copy";
+
+        private const string CreateDeniedMessage =
+            "Windows no dejó crear la carpeta Hardware junto al ensamblaje, donde el add-in copia el hardware. " +
+            "Créela a mano desde el Explorador y vuelva a intentarlo; si tampoco puede, trabaje con una copia " +
+            "del ensamblaje en una carpeta donde pueda escribir.";
+
+        private const string WriteDeniedMessage =
+            "Windows no deja escribir en la carpeta Hardware junto al ensamblaje, donde el add-in copia el hardware. " +
+            "Trabaje con una copia del ensamblaje en una carpeta donde pueda escribir.";
 
         /// <summary>
         /// Devuelve una copia local verificada de <paramref name="source"/> en
@@ -82,7 +101,7 @@ namespace SE_HardwareInserter.Core.Library
             }
             catch (UnauthorizedAccessException ex)
             {
-                throw WriteDenied(hardwareDirectory, ex);
+                throw Denied(CreateDeniedMessage, CreateDirectoryStep, hardwareDirectory, normalizedAssemblyDirectory, ex);
             }
             CleanupStaleTemporaries(hardwareDirectory);
 
@@ -104,7 +123,7 @@ namespace SE_HardwareInserter.Core.Library
                     }
                     catch (UnauthorizedAccessException ex)
                     {
-                        throw WriteDenied(hardwareDirectory, ex);
+                        throw Denied(WriteDeniedMessage, WriteCopyStep, hardwareDirectory, normalizedAssemblyDirectory, ex);
                     }
                     if (created)
                     {
@@ -132,14 +151,36 @@ namespace SE_HardwareInserter.Core.Library
         /// Traduce el «Access to the path … is denied» de Windows: el panel lo muestra tal cual y no
         /// dice que el add-in necesita escribir junto al ensamblaje ni qué puede hacer el usuario. La ruta
         /// va al final: el panel puede cortar un mensaje largo y lo que hay que hacer debe verse antes.
+        /// Crear la carpeta se distingue de escribir en ella: en una librería sincronizada se vio a
+        /// Windows negar a Solid Edge la creación de <c>Hardware</c> mientras el Explorador sí podía
+        /// crearla, y una vez creada a mano la copia funcionó. <see cref="Exception.Data"/> lleva el
+        /// paso, si la carpeta existe y los atributos de la del ensamblaje, para el log.
         /// </summary>
-        private static UnauthorizedAccessException WriteDenied(string hardwareDirectory, UnauthorizedAccessException inner)
+        private static UnauthorizedAccessException Denied(
+            string message,
+            string step,
+            string hardwareDirectory,
+            string assemblyDirectory,
+            UnauthorizedAccessException inner)
         {
-            return new UnauthorizedAccessException(
-                "Windows no deja escribir en la carpeta Hardware junto al ensamblaje, donde el add-in copia el hardware. " +
-                "Trabaje con una copia del ensamblaje en una carpeta donde pueda escribir. " +
-                $"Carpeta: '{hardwareDirectory}'.",
-                inner);
+            var exception = new UnauthorizedAccessException(message + $" Carpeta: '{hardwareDirectory}'.", inner);
+            exception.Data[StepDataKey] = step;
+            exception.Data["hardwareExists"] = Directory.Exists(hardwareDirectory) ? "true" : "false";
+            exception.Data["assemblyFolderAttributes"] = DescribeAttributes(assemblyDirectory);
+            return exception;
+        }
+
+        /// <summary>Atributos en hexadecimal: incluye los de archivos en la nube, que el enum no nombra.</summary>
+        private static string DescribeAttributes(string path)
+        {
+            try
+            {
+                return "0x" + ((int)File.GetAttributes(path)).ToString("x", CultureInfo.InvariantCulture);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return "unavailable";
+            }
         }
 
         private static void ValidateSource(LibraryItem source, string sourcePath)

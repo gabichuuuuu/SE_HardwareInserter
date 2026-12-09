@@ -262,7 +262,7 @@ namespace SE_HardwareInserter.Core.Tests
         }
 
         [Fact]
-        public void EnsureLocalCopy_SinPermisoParaCrearHardware_ExplicaQueNoPuedeEscribir()
+        public void EnsureLocalCopy_SinPermisoParaCrearHardware_PideCrearlaAMano()
         {
             var item = CreateItem("DIN", "M6.par", "contenido");
 
@@ -270,11 +270,30 @@ namespace SE_HardwareInserter.Core.Tests
             {
                 Action action = () => new LocalHardwareCache().EnsureLocalCopy(_assemblyDirectory, item);
 
-                action.Should().Throw<UnauthorizedAccessException>()
-                    .WithMessage("Windows no deja escribir en la carpeta Hardware*Carpeta: '" + HardwareDirectory + "'.")
-                    .WithInnerException<UnauthorizedAccessException>();
+                var thrown = action.Should().Throw<UnauthorizedAccessException>()
+                    .WithMessage("Windows no dejó crear la carpeta Hardware*Créela a mano*Carpeta: '" + HardwareDirectory + "'.")
+                    .Which;
+                thrown.InnerException.Should().BeOfType<UnauthorizedAccessException>();
+                thrown.Data["copyStep"].Should().Be("create-directory");
+                thrown.Data["hardwareExists"].Should().Be("false");
+                ((string)thrown.Data["assemblyFolderAttributes"]!).Should().StartWith("0x");
             }
             Directory.Exists(HardwareDirectory).Should().BeFalse();
+        }
+
+        [Fact]
+        public void EnsureLocalCopy_HardwareCreadaAMano_CopiaAunqueNoPuedaCrearCarpetas()
+        {
+            var item = CreateItem("DIN", "M6.par", "contenido");
+            Directory.CreateDirectory(HardwareDirectory);
+
+            using (DenyCurrentUser(_assemblyDirectory, FileSystemRights.CreateDirectories))
+            {
+                var copy = new LocalHardwareCache().EnsureLocalCopy(_assemblyDirectory, item);
+
+                copy.LocalPath.Should().Be(Path.Combine(HardwareDirectory, "M6.par"));
+                File.Exists(copy.LocalPath).Should().BeTrue();
+            }
         }
 
         [Fact]
@@ -288,7 +307,8 @@ namespace SE_HardwareInserter.Core.Tests
                 Action action = () => new LocalHardwareCache().EnsureLocalCopy(_assemblyDirectory, item);
 
                 action.Should().Throw<UnauthorizedAccessException>()
-                    .WithMessage("Windows no deja escribir en la carpeta Hardware*Carpeta: '" + HardwareDirectory + "'.");
+                    .WithMessage("Windows no deja escribir en la carpeta Hardware*Carpeta: '" + HardwareDirectory + "'.")
+                    .Which.Data["copyStep"].Should().Be("write-copy");
             }
             Directory.EnumerateFiles(HardwareDirectory).Should().BeEmpty();
         }
