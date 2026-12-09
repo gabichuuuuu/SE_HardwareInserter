@@ -271,7 +271,7 @@ namespace SE_HardwareInserter.Core.Tests
                 Action action = () => new LocalHardwareCache().EnsureLocalCopy(_assemblyDirectory, item);
 
                 action.Should().Throw<UnauthorizedAccessException>()
-                    .WithMessage("Windows no deja escribir en '" + HardwareDirectory + "'*")
+                    .WithMessage("Windows no deja escribir en la carpeta Hardware*Carpeta: '" + HardwareDirectory + "'.")
                     .WithInnerException<UnauthorizedAccessException>();
             }
             Directory.Exists(HardwareDirectory).Should().BeFalse();
@@ -288,7 +288,7 @@ namespace SE_HardwareInserter.Core.Tests
                 Action action = () => new LocalHardwareCache().EnsureLocalCopy(_assemblyDirectory, item);
 
                 action.Should().Throw<UnauthorizedAccessException>()
-                    .WithMessage("Windows no deja escribir en '" + HardwareDirectory + "'*");
+                    .WithMessage("Windows no deja escribir en la carpeta Hardware*Carpeta: '" + HardwareDirectory + "'.");
             }
             Directory.EnumerateFiles(HardwareDirectory).Should().BeEmpty();
         }
