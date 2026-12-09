@@ -76,7 +76,14 @@ namespace SE_HardwareInserter.Core.Library
             var fullHash = ComputeSha256(sourcePath);
 
             var hardwareDirectory = Path.Combine(normalizedAssemblyDirectory, HardwareFolderName);
-            Directory.CreateDirectory(hardwareDirectory);
+            try
+            {
+                Directory.CreateDirectory(hardwareDirectory);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw WriteDenied(hardwareDirectory, ex);
+            }
             CleanupStaleTemporaries(hardwareDirectory);
 
             var firstName = explicitName ?? source.Filename;
@@ -90,7 +97,16 @@ namespace SE_HardwareInserter.Core.Library
 
                 if (!File.Exists(localPath))
                 {
-                    if (TryCreate(sourcePath, localPath, fullHash))
+                    bool created;
+                    try
+                    {
+                        created = TryCreate(sourcePath, localPath, fullHash);
+                    }
+                    catch (UnauthorizedAccessException ex)
+                    {
+                        throw WriteDenied(hardwareDirectory, ex);
+                    }
+                    if (created)
                     {
                         return new LocalHardwareCopy(fullHash, sourcePath, localPath);
                     }
@@ -110,6 +126,19 @@ namespace SE_HardwareInserter.Core.Library
             }
             throw new IOException(
                 $"Hay demasiadas versiones distintas de '{source.Filename}' en '{hardwareDirectory}'.");
+        }
+
+        /// <summary>
+        /// Traduce el «Access to the path … is denied» de Windows: el panel lo muestra tal cual y no
+        /// dice que el add-in necesita escribir junto al ensamblaje ni qué puede hacer el usuario.
+        /// </summary>
+        private static UnauthorizedAccessException WriteDenied(string hardwareDirectory, UnauthorizedAccessException inner)
+        {
+            return new UnauthorizedAccessException(
+                $"Windows no deja escribir en '{hardwareDirectory}'. El add-in guarda ahí la copia del hardware: " +
+                "compruebe que puede crear carpetas y archivos junto al ensamblaje (por ejemplo, guardándolo desde " +
+                "Solid Edge) o trabaje con una copia del ensamblaje en una carpeta donde pueda escribir.",
+                inner);
         }
 
         private static void ValidateSource(LibraryItem source, string sourcePath)

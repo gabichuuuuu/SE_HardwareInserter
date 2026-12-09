@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -259,7 +261,69 @@ namespace SE_HardwareInserter.Core.Tests
             Directory.Exists(missingAssembly).Should().BeFalse();
         }
 
+        [Fact]
+        public void EnsureLocalCopy_SinPermisoParaCrearHardware_ExplicaQueNoPuedeEscribir()
+        {
+            var item = CreateItem("DIN", "M6.par", "contenido");
+
+            using (DenyCurrentUser(_assemblyDirectory, FileSystemRights.CreateDirectories))
+            {
+                Action action = () => new LocalHardwareCache().EnsureLocalCopy(_assemblyDirectory, item);
+
+                action.Should().Throw<UnauthorizedAccessException>()
+                    .WithMessage("Windows no deja escribir en '" + HardwareDirectory + "'*")
+                    .WithInnerException<UnauthorizedAccessException>();
+            }
+            Directory.Exists(HardwareDirectory).Should().BeFalse();
+        }
+
+        [Fact]
+        public void EnsureLocalCopy_HardwareSinPermisoDeEscritura_ExplicaQueNoPuedeEscribir()
+        {
+            var item = CreateItem("DIN", "M6.par", "contenido");
+            Directory.CreateDirectory(HardwareDirectory);
+
+            using (DenyCurrentUser(HardwareDirectory, FileSystemRights.CreateFiles))
+            {
+                Action action = () => new LocalHardwareCache().EnsureLocalCopy(_assemblyDirectory, item);
+
+                action.Should().Throw<UnauthorizedAccessException>()
+                    .WithMessage("Windows no deja escribir en '" + HardwareDirectory + "'*");
+            }
+            Directory.EnumerateFiles(HardwareDirectory).Should().BeEmpty();
+        }
+
         private string HardwareDirectory => Path.Combine(_assemblyDirectory, "Hardware");
+
+        /// <summary>Niega un permiso al usuario actual en <paramref name="directory"/> hasta el Dispose.</summary>
+        private static IDisposable DenyCurrentUser(string directory, FileSystemRights rights)
+        {
+            var user = WindowsIdentity.GetCurrent().User!;
+            var rule = new FileSystemAccessRule(user, rights, AccessControlType.Deny);
+            var security = Directory.GetAccessControl(directory);
+            security.AddAccessRule(rule);
+            Directory.SetAccessControl(directory, security);
+            return new AclRestorer(directory, rule);
+        }
+
+        private sealed class AclRestorer : IDisposable
+        {
+            private readonly string _directory;
+            private readonly FileSystemAccessRule _rule;
+
+            public AclRestorer(string directory, FileSystemAccessRule rule)
+            {
+                _directory = directory;
+                _rule = rule;
+            }
+
+            public void Dispose()
+            {
+                var security = Directory.GetAccessControl(_directory);
+                security.RemoveAccessRule(_rule);
+                Directory.SetAccessControl(_directory, security);
+            }
+        }
 
         private LibraryItem CreateItem(string category, string filename, string content)
         {

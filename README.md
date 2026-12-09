@@ -94,6 +94,7 @@ A folder chosen with **Carpeta...** takes precedence. `diameterPropertyNames` is
 | --- | --- |
 | No button on the ribbon | Check that `HKEY_CURRENT_USER\Software\Solid Edge\Add-Ins\{DC87125A-6DBF-43A5-968B-2578CCBFC158}` exists; if not, reinstall. |
 | "Guarde el ensamblaje…" | Save the assembly first (Ctrl+S). |
+| "Windows no deja escribir en '…\Hardware'" | The add-in copies the hardware next to the assembly and has no write access to that folder (e.g. a read-only shared library). Work on a copy of the assembly in a folder you can write to. |
 | A part is missing from the tree | It doesn't fit, has no `d` property or is a cloud-only file. Tick **Mostrar toda la librería**. |
 | Anything else | Logs are in `%LocalAppData%\SE_HardwareInserter\logs`. |
 
