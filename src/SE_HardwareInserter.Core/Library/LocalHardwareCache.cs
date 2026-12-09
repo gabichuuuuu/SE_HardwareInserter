@@ -130,14 +130,15 @@ namespace SE_HardwareInserter.Core.Library
 
         /// <summary>
         /// Traduce el «Access to the path … is denied» de Windows: el panel lo muestra tal cual y no
-        /// dice que el add-in necesita escribir junto al ensamblaje ni qué puede hacer el usuario.
+        /// dice que el add-in necesita escribir junto al ensamblaje ni qué puede hacer el usuario. La ruta
+        /// va al final: el panel puede cortar un mensaje largo y lo que hay que hacer debe verse antes.
         /// </summary>
         private static UnauthorizedAccessException WriteDenied(string hardwareDirectory, UnauthorizedAccessException inner)
         {
             return new UnauthorizedAccessException(
-                $"Windows no deja escribir en '{hardwareDirectory}'. El add-in guarda ahí la copia del hardware: " +
-                "compruebe que puede crear carpetas y archivos junto al ensamblaje (por ejemplo, guardándolo desde " +
-                "Solid Edge) o trabaje con una copia del ensamblaje en una carpeta donde pueda escribir.",
+                "Windows no deja escribir en la carpeta Hardware junto al ensamblaje, donde el add-in copia el hardware. " +
+                "Trabaje con una copia del ensamblaje en una carpeta donde pueda escribir. " +
+                $"Carpeta: '{hardwareDirectory}'.",
                 inner);
         }
 
