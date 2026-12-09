@@ -19,6 +19,7 @@ places one in every hole with the right relations.
   If the add-in can't tell the faces apart, it asks you for two clicks.
 - **Drag and drop**: drag any item onto the assembly to place it with Solid Edge's own command.
 - **Replace**: swap placed parts for other hardware and keep their relations where possible.
+- **Rename**: give placed hardware a new file name without breaking links or relations.
 - **Tidy files**: every part used is copied once into a `Hardware` folder next to the assembly.
   Existing files are never overwritten.
 
@@ -56,6 +57,11 @@ Also in the panel:
 
 - **Guardar como**: name of the copy in `Hardware` (defaults to the library name).
 - **Reemplazar seleccionadas**: select placed parts in Solid Edge, pick new hardware, click.
+- **Renombrar seleccionada**: select a placed part from `Hardware`, type the new name in
+  **Guardar como**, click. A file in use can't be renamed in place, so the add-in saves a copy with
+  the new name and switches every part of the assembly that used the old file to it, keeping
+  positions and relations. Save the assembly afterwards. The old file stays in `Hardware` in case
+  another assembly uses it.
 - **Mostrar toda la librería**: also lists, dimmed, what doesn't fit or has no diameter.
 
 ## Preparing the library

@@ -21,6 +21,8 @@ hardware que encaja y coloca uno en cada agujero con las relaciones adecuadas.
   propio comando.
 - **Reemplazar**: cambia piezas colocadas por otro hardware conservando sus relaciones en lo
   posible.
+- **Renombrar**: cambia el nombre del archivo del hardware ya colocado sin romper enlaces ni
+  relaciones.
 - **Archivos ordenados**: cada pieza usada se copia una sola vez a una carpeta `Hardware` junto al
   ensamblaje. Nunca sobrescribe un archivo existente.
 
@@ -58,6 +60,11 @@ También en el panel:
 - **Guardar como**: nombre de la copia en `Hardware` (por defecto, el de la librería).
 - **Reemplazar seleccionadas**: selecciona piezas colocadas en Solid Edge, elige el hardware nuevo
   y pulsa.
+- **Renombrar seleccionada**: selecciona una pieza colocada de `Hardware`, escribe el nombre nuevo
+  en **Guardar como** y pulsa. Un archivo en uso no se puede renombrar sin romper el enlace, así que
+  el add-in guarda una copia con el nombre nuevo y cambia a ella todas las piezas del ensamblaje que
+  usaban el archivo anterior, con su posición y sus relaciones. Después guarda el ensamblaje. El
+  archivo anterior se queda en `Hardware` por si lo usa otro ensamblaje.
 - **Mostrar toda la librería**: enseña también, atenuado, lo que no encaja o no tiene diámetro.
 
 ## Preparar la librería

@@ -2,14 +2,14 @@
 ; Requiere Inno Setup 6.7.3 y un build Release x64 previo:
 ;   dotnet restore SE_HardwareInserter.slnx
 ;   dotnet build src\SE_HardwareInserter.AddIn\SE_HardwareInserter.AddIn.csproj -c Release -p:Platform=x64 --no-restore
-;   ISCC.exe /DMyAppVersion=1.0.1 installer\SE_HardwareInserter.iss
+;   ISCC.exe /DMyAppVersion=1.0.2 installer\SE_HardwareInserter.iss
 
 #if VER < EncodeVer(6, 7, 3)
   #error Este instalador requiere Inno Setup 6.7.3 o posterior.
 #endif
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.1"
+  #define MyAppVersion "1.0.2"
 #endif
 
 #ifndef BuildOutputDir

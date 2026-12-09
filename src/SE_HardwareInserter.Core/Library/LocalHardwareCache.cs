@@ -33,7 +33,7 @@ namespace SE_HardwareInserter.Core.Library
     /// </summary>
     public sealed class LocalHardwareCache
     {
-        private const string HardwareFolderName = "Hardware";
+        internal const string HardwareFolderName = "Hardware";
         private const string TempPrefix = ".copy-";
         private const string TempExtension = ".tmp";
         private const int MaxVariants = 999;
