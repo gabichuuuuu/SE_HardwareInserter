@@ -1030,6 +1030,60 @@ namespace SE_HardwareInserter.AddIn.UI
             }
         }
 
+        private void RenameButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _pendingInsertion != null) return;
+
+            var requested = TargetNameBox.Text?.Trim() ?? string.Empty;
+            if (requested.Length == 0)
+            {
+                ErrorStatus = "Escriba el nombre nuevo en «Guardar como» y seleccione en Solid Edge la pieza que quiere renombrar.";
+                return;
+            }
+
+            StopLocate();
+            var operationId = Guid.NewGuid().ToString("N");
+            SetBusy(true);
+            try
+            {
+                var result = OccurrenceRename.RenameSelected(_solidEdgeApp, requested, _logger, operationId);
+                if (result.Renamed == 0)
+                {
+                    ErrorStatus = "Seleccione en Solid Edge la pieza de hardware que quiere renombrar (pieza directa del ensamblaje).";
+                    return;
+                }
+
+                var text = result.OldFileName + " ahora es " + result.NewFileName + " en " + result.Renamed + " pieza(s).";
+                if (result.LostRelations > 0 || result.UnsolvedRelations > 0 || result.StillOld > 0)
+                {
+                    if (result.LostRelations > 0) text += " Se perdieron " + result.LostRelations + " relación(es).";
+                    if (result.UnsolvedRelations > 0) text += " " + result.UnsolvedRelations + " relación(es) sin resolver.";
+                    if (result.StillOld > 0) text += " " + result.StillOld + " pieza(s) siguen con el nombre anterior.";
+                    ErrorStatus = text + " Revíselo en el PathFinder.";
+                }
+                else
+                {
+                    Status = text + " Relaciones resueltas. Guarde el ensamblaje; " + result.OldFileName +
+                        " sigue en Hardware por si lo usa otro ensamblaje.";
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is InvalidOperationException)
+            {
+                // Mensajes de validación para el usuario (nombre, carpeta, archivo existente, rechazo de SE).
+                LogError(operationId, "rename", "No se renombró el hardware.", ex, "unavailable", "unavailable");
+                ErrorStatus = ex.Message;
+            }
+            catch (Exception ex)
+            {
+                LogError(operationId, "rename", "Falló el renombrado de hardware.", ex, "unavailable", "unavailable");
+                ErrorStatus = "Error al renombrar: " + ex.Message;
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
         private void KeepFreeButton_Click(object sender, RoutedEventArgs e)
         {
             var pendingInsertion = _pendingInsertion;
@@ -1203,6 +1257,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 && group != null
                 && group.ConstrainableCount > 0;
             ReplaceButton.IsEnabled = normalControlsEnabled && item != null;
+            RenameButton.IsEnabled = normalControlsEnabled;
             TargetNameBox.IsEnabled = normalControlsEnabled;
 
             if (group == null)

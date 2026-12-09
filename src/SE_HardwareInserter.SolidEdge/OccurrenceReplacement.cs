@@ -140,7 +140,7 @@ namespace SE_HardwareInserter.SolidEdge
             }
         }
 
-        private static bool IsDirectChild(Occurrence occurrence, AssemblyDocument assembly)
+        internal static bool IsDirectChild(Occurrence occurrence, AssemblyDocument assembly)
         {
             object? parent = null;
             try
@@ -187,7 +187,7 @@ namespace SE_HardwareInserter.SolidEdge
         }
 
         /// <summary>Cuenta las relaciones de la pieza (sin la de Ground) y cuántas no están resueltas.</summary>
-        private static int CountRelations(Occurrence occurrence, out int unsolved)
+        internal static int CountRelations(Occurrence occurrence, out int unsolved)
         {
             unsolved = 0;
             object? relationsObject = null;

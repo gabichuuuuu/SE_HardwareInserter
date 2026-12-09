@@ -102,6 +102,9 @@
             <Button x:Name="ReplaceButton" Content="Reemplazar seleccionadas" Margin="0,6,0,0"
                     Click="ReplaceButton_Click" IsEnabled="False"
                     ToolTip="Cambia las piezas seleccionadas en Solid Edge por el hardware elegido, en la misma posición y con sus relaciones."/>
+            <Button x:Name="RenameButton" Content="Renombrar seleccionada" Margin="0,6,0,0"
+                    Click="RenameButton_Click" IsEnabled="False"
+                    ToolTip="Da al hardware seleccionado en Solid Edge el nombre escrito en «Guardar como»: guarda una copia con ese nombre en la carpeta Hardware y el ensamblaje pasa a usarla, con las mismas relaciones. El archivo anterior se conserva."/>
             <ProgressBar x:Name="BusyBar" Height="4" Margin="0,6,0,0" Visibility="Collapsed"
                          AutomationProperties.Name="Trabajando"/>
             <DockPanel Margin="0,6,0,0">

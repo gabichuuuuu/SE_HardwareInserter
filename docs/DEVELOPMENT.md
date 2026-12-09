@@ -46,8 +46,8 @@ Requires [Inno Setup 6.7.3+](https://jrsoftware.org/isinfo.php).
 .\dev\check-prerequisites.ps1 -Profile Packaging
 dotnet restore SE_HardwareInserter.slnx --locked-mode
 dotnet build src\SE_HardwareInserter.AddIn\SE_HardwareInserter.AddIn.csproj -c Release -p:Platform=x64 --no-restore
-ISCC.exe /DMyAppVersion=1.0.1 installer\SE_HardwareInserter.iss
-.\dev\smoke-install.ps1 -InstallerPath .\installer\Output\SE_HardwareInserterSetup-1.0.1.exe
+ISCC.exe /DMyAppVersion=1.0.2 installer\SE_HardwareInserter.iss
+.\dev\smoke-install.ps1 -InstallerPath .\installer\Output\SE_HardwareInserterSetup-1.0.2.exe
 .\dev\smoke-uninstall.ps1
 ```
 
