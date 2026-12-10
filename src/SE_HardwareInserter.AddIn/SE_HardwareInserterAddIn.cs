@@ -1,7 +1,9 @@
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using SE_HardwareInserter.AddIn.UI;
 using SE_HardwareInserter.Core.Diagnostics;
+using SE_HardwareInserter.Core.Localization;
 using SE_HardwareInserter.SolidEdge;
 using SolidEdgeFramework;
 
@@ -33,8 +35,12 @@ namespace SE_HardwareInserter.AddIn
         /// <summary>Categoría del comando: Solid Edge la muestra como grupo de la pestaña Add Ins (Complementos).</summary>
         private const string RibbonCategory = "Hardware";
 
-        /// <summary>Versión de la interfaz del add-in que Solid Edge compara con la guardada.</summary>
-        private const int GuiVersion = 2;
+        /// <summary>
+        /// Versión de la interfaz del add-in que Solid Edge compara con la guardada. Hay una por
+        /// idioma porque Solid Edge guarda el botón con su texto: al cambiar de idioma debe rehacerlo.
+        /// </summary>
+        private const int GuiVersionEnglish = 3;
+        private const int GuiVersionSpanish = 4;
 
         /// <summary>ID numérico del comando "Insertar Hardware" (cualquier valor &gt; 32768 sirve; los &lt; 32768 son de SE).</summary>
         private const int CmdInsertarHardware = 33000;
@@ -60,6 +66,20 @@ namespace SE_HardwareInserter.AddIn
                 _application = (Application)Application;
                 _logger.Info(_lifecycleOperationId, "connection", "Comienza la conexión del add-in.");
 
+                // Antes de crear ningún texto: el idioma elegido en el instalador o, sin él, el de Windows.
+                step = "language";
+                var installerLanguage = InstallerLanguage.Read();
+                L10n.Language = InstallerLanguage.Resolve(installerLanguage, CultureInfo.CurrentUICulture);
+                _logger.Info(
+                    _lifecycleOperationId,
+                    "connection",
+                    "Idioma de la interfaz: " + L10n.Language + ".",
+                    context: new System.Collections.Generic.Dictionary<string, string>
+                    {
+                        ["installerLanguage"] = installerLanguage ?? "unavailable",
+                        ["windowsUiCulture"] = CultureInfo.CurrentUICulture.Name,
+                    });
+
                 _solidEdgeHelper = new SolidEdgeHelper(new IndexBasedScrewGeometryResolver(), _logger);
 
                 // Solid Edge devuelve un __ComObject sin IProvideClassInfo: no admite cast a la
@@ -73,17 +93,19 @@ namespace SE_HardwareInserter.AddIn
 
                 // Solid Edge guarda en HKCU la interfaz de cada add-in (Toolbars, GuiVersion) y
                 // la descarta cuando GuiVersion cambia: súbela si cambian los comandos, su sitio o
-                // sus iconos. La 1 retiró la pestaña «Hardware» de AddCommandBarButton y la 2
-                // trae el icono del botón.
+                // sus iconos. La 1 retiró la pestaña «Hardware» de AddCommandBarButton, la 2
+                // trae el icono del botón y la 3 y la 4 su texto en inglés y en español.
                 step = "GuiVersion";
-                addInEx.GuiVersion = GuiVersion;
+                addInEx.GuiVersion = L10n.Language == UiLanguage.Spanish ? GuiVersionSpanish : GuiVersionEnglish;
 
                 // Registrar el comando en la ribbon del entorno de ensamblaje.
                 step = "SetAddInInfoEx2";
                 // Formato de Solid Edge: "nombre interno\ntexto del botón\ntooltip".
                 Array commandNames = new string[]
                 {
-                    "SEHardwareInserter_Insert\nInsertar Hardware\nInserta tornillería desde la librería local",
+                    "SEHardwareInserter_Insert\n" + InsertButtonText + "\n" + L10n.T(
+                        "Inserts fasteners from the local library",
+                        "Inserta tornillería desde la librería local"),
                 };
                 Array commandIds = new int[] { CmdInsertarHardware };
                 // Con icono, el estilo automático lo pinta pequeño y sin texto: icono grande y
@@ -160,8 +182,11 @@ namespace SE_HardwareInserter.AddIn
             const int SeCmdActive_Enabled = 0x00000001;
             const int SeCmdActive_Remove = 0x00000040;
             CommandFlags = enabled ? SeCmdActive_Enabled : SeCmdActive_Remove;
-            MenuItemText = "Insertar Hardware";
+            MenuItemText = InsertButtonText;
         }
+
+        /// <summary>Texto del botón de la ribbon.</summary>
+        private static string InsertButtonText => L10n.T("Insert Hardware", "Insertar Hardware");
 
         private bool IsAssemblyActive()
         {
@@ -200,8 +225,9 @@ namespace SE_HardwareInserter.AddIn
             var clsid = t.GUID.ToString("B");
             using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(
                 $@"Software\Solid Edge\Add-Ins\{clsid}");
-            key.SetValue("Description", "SE_HardwareInserter: inserción de tornillería y anchors desde librería local.");
-            key.SetValue("Summary", "Add-in para inserción automática de hardware en ensamblajes de Solid Edge.");
+            // En inglés en todas las instalaciones: el valor forma parte del contrato de registro.
+            key.SetValue("Description", "SE_HardwareInserter: inserts fasteners and anchors from a local library.");
+            key.SetValue("Summary", "Add-in for automatic hardware insertion in Solid Edge assemblies.");
             key.SetValue("Visible", 1, Microsoft.Win32.RegistryValueKind.DWord);
         }
 

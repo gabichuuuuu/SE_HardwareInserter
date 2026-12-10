@@ -36,15 +36,16 @@ places one in every hole with the right relations.
    Releases are unsigned and tested on Solid Edge 2026 only: if Windows SmartScreen warns, click
    **More info** > **Run anyway**.
 2. Close Solid Edge and run the installer. No administrator rights needed: it installs for your
-   user only.
-3. Open an assembly **saved to disk**. The **Insertar Hardware** button (a bolt with an orange
+   user only. The language you choose in the installer (English or Spanish) is the language of the
+   panel.
+3. Open an assembly **saved to disk**. The **Insert Hardware** button (a bolt with an orange
    **+**) is on the **Add Ins** tab of the assembly ribbon, in the **Hardware** group.
 
 ### Updates
 
 When the first panel of each Solid Edge session opens, the add-in reads `latest.json` from the
 [latest release](../../releases/latest) on GitHub. If a newer version exists, the panel shows
-**Hay una versión nueva** with **Actualizar** (update) and **Novedades** (release notes). **Actualizar**
+**There is a new version** with **Update** and **Release notes**. **Update**
 downloads the installer, checks that its SHA-256 matches the published one and leaves it waiting: it
 installs by itself when Solid Edge closes.
 
@@ -54,29 +55,32 @@ user data. Without network, or if it fails, nothing is shown. To turn it off, se
 
 ## Quick start
 
-The panel is in Spanish; the labels below are the ones it shows.
+The panel is in English or Spanish, whichever you chose in the installer; the labels below are the
+English ones. To change the language, run the installer again and choose the other one.
 
-1. Click **Insertar Hardware**. The panel docks next to PathFinder and from then on opens by itself
+1. Click **Insert Hardware**. The panel docks next to PathFinder and from then on opens by itself
    in every assembly, also after restarting Solid Edge. If you close it with its X, bring it back
-   with **Insertar Hardware**.
-2. Click **Carpeta...** and choose the root folder of your `.par` library (subfolders included).
+   with **Insert Hardware**.
+2. Click **Folder...** and choose the root folder of your `.par` library (subfolders included).
    It is remembered.
-3. Choose **Operación** or **Pieza**, click **Detectar agujeros** and click in the model.
+3. Choose **Feature** or **Part**, click **Detect holes** and click in the model.
    Right-click, Enter or Esc to finish.
-4. Pick a diameter from the list, then the hardware in the tree.
-5. Click **Aceptar** (or double-click). Use **Invertir lado de entrada** to flip the side the head
+4. Pick a diameter from the list, then the hardware in the tree. The tree starts with its folders
+   closed and remembers the ones you open; it opens all of them while the filter or a detected hole
+   narrows it down.
+5. Click **Accept** (or double-click). Use **Flip entry side** to flip the side the head
    goes in.
 
 Also in the panel:
 
-- **Guardar como**: name of the copy in `Hardware` (defaults to the library name).
-- **Reemplazar seleccionadas**: select placed parts in Solid Edge, pick new hardware, click.
-- **Renombrar seleccionada**: select a placed part from `Hardware`, type the new name in
-  **Guardar como**, click. A file in use can't be renamed in place, so the add-in saves a copy with
+- **Save as**: name of the copy in `Hardware` (defaults to the library name).
+- **Replace selected**: select placed parts in Solid Edge, pick new hardware, click.
+- **Rename selected**: select a placed part from `Hardware`, type the new name in
+  **Save as**, click. A file in use can't be renamed in place, so the add-in saves a copy with
   the new name and switches every part of the assembly that used the old file to it, keeping
   positions and relations. Save the assembly afterwards. The old file stays in `Hardware` in case
   another assembly uses it.
-- **Mostrar toda la librería**: also lists, dimmed, what doesn't fit or has no diameter.
+- **Show the whole library**: also lists, dimmed, what doesn't fit or has no diameter.
 
 ## Preparing the library
 
@@ -94,7 +98,7 @@ To give every user the same library, place a `defaults.json` next to the install
 }
 ```
 
-A folder chosen with **Carpeta...** takes precedence. `diameterPropertyNames` and `checkForUpdates`
+A folder chosen with **Folder...** takes precedence. `diameterPropertyNames` and `checkForUpdates`
 are optional; `"checkForUpdates": false` turns the update notice off.
 
 ## Known limits
@@ -102,17 +106,17 @@ are optional; `"checkForUpdates": false` turns the update notice off.
 - Only parts placed directly in the active assembly, not inside subassemblies.
 - Hardware needs a flat seat face: drag countersunk screws instead.
 - A tapped hole modelled at tap-drill size is offered the smaller diameter. Use
-  **Mostrar toda la librería**.
+  **Show the whole library**.
 
 ## Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
 | No button on the ribbon | Check that `HKEY_CURRENT_USER\Software\Solid Edge\Add-Ins\{DC87125A-6DBF-43A5-968B-2578CCBFC158}` exists; if not, reinstall. |
-| "Guarde el ensamblaje…" | Save the assembly first (Ctrl+S). |
-| "Windows no dejó crear la carpeta Hardware…" | Create the `Hardware` folder next to the assembly by hand in File Explorer and try again: the add-in copies into it. If you can't, work on a copy of the assembly in a folder you can write to. |
-| "Windows no deja escribir en la carpeta Hardware…" | The add-in copies the hardware next to the assembly and has no write access to that folder (e.g. a read-only shared library). Work on a copy of the assembly in a folder you can write to. |
-| A part is missing from the tree | It doesn't fit, has no `d` property or is a cloud-only file. Tick **Mostrar toda la librería**. |
+| "Save the assembly before…" | Save the assembly first (Ctrl+S). |
+| "Windows did not allow creating the Hardware folder…" | Create the `Hardware` folder next to the assembly by hand in File Explorer and try again: the add-in copies into it. If you can't, work on a copy of the assembly in a folder you can write to. |
+| "Windows does not allow writing to the Hardware folder…" | The add-in copies the hardware next to the assembly and has no write access to that folder (e.g. a read-only shared library). Work on a copy of the assembly in a folder you can write to. |
+| A part is missing from the tree | It doesn't fit, has no `d` property or is a cloud-only file. Tick **Show the whole library**. |
 | Anything else | Logs are in `%LocalAppData%\SE_HardwareInserter\logs`. |
 
 ## Development

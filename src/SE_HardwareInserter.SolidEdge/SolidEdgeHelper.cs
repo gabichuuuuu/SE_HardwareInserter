@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using SE_HardwareInserter.Core.Diagnostics;
 using SE_HardwareInserter.Core.Geometry;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeAssembly;
 using SolidEdgeFramework;
 
@@ -77,7 +78,9 @@ namespace SE_HardwareInserter.SolidEdge
                 else
                 {
                     throw new InvalidOperationException(
-                        "La selección no es una pieza ni una cara de una pieza del ensamblaje.");
+                        L10n.T(
+                            "The selection is neither a part nor a face of a part of the assembly.",
+                            "La selección no es una pieza ni una cara de una pieza del ensamblaje."));
                 }
 
                 occupiedCount = RemoveOccupied(assembly, holes);
@@ -113,11 +116,15 @@ namespace SE_HardwareInserter.SolidEdge
                 if (!string.Equals(identity.FullName, hole.AssemblyFullName, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidOperationException(
-                        "El ensamblaje activo no es el de la detección. Vuelva a detectar los agujeros.");
+                        L10n.T(
+                            "The active assembly is not the one of the detection. Detect the holes again.",
+                            "El ensamblaje activo no es el de la detección. Vuelva a detectar los agujeros."));
                 }
 
                 var supportFace = hole.GetSupportFace(end)
-                    ?? throw new InvalidOperationException("El agujero no tiene cara de apoyo en ese lado.");
+                    ?? throw new InvalidOperationException(L10n.T(
+                        "The hole has no support face on that side.",
+                        "El agujero no tiene cara de apoyo en ese lado."));
                 axisReference = CreateOwnedReference(assembly, hole.Occurrence, hole.AxisFace);
                 supportReference = CreateOwnedReference(assembly, hole.Occurrence, supportFace);
                 var supportPoint = GeometryInterop.GetPointOnFace(supportFace);
@@ -308,18 +315,24 @@ namespace SE_HardwareInserter.SolidEdge
                 if (face == null)
                 {
                     ComInterop.ReleaseOwned(ref entity);
-                    throw new InvalidOperationException("Haga clic sobre una cara del agujero.");
+                    throw new InvalidOperationException(L10n.T(
+                        "Click a face of the hole.",
+                        "Haga clic sobre una cara del agujero."));
                 }
 
                 reference.GetOccurrencesInPath(out topOccurrence, out var subOccurrences, out _, ref path);
                 if (!(topOccurrence is Occurrence occurrence))
                 {
-                    throw new InvalidOperationException("Solid Edge no devolvió la pieza de la cara seleccionada.");
+                    throw new InvalidOperationException(L10n.T(
+                        "Solid Edge did not return the part of the selected face.",
+                        "Solid Edge no devolvió la pieza de la cara seleccionada."));
                 }
                 if (subOccurrences > 0 || occurrence.Subassembly)
                 {
                     throw new InvalidOperationException(
-                        "La cara pertenece a una pieza dentro de un subconjunto. De momento solo se detectan agujeros en piezas del ensamblaje activo.");
+                        L10n.T(
+                            "The face belongs to a part inside a subassembly. For now, holes are only detected in parts of the active assembly.",
+                            "La cara pertenece a una pieza dentro de un subconjunto. De momento solo se detectan agujeros en piezas del ensamblaje activo."));
                 }
 
                 var faceIds = HoleScanner.ReadFeatureFaceIds(face, out var feature);
@@ -346,7 +359,9 @@ namespace SE_HardwareInserter.SolidEdge
                 created = assembly.CreateReference(occurrence, face);
                 if (!(created is Reference reference))
                 {
-                    throw new InvalidOperationException("Solid Edge no devolvió una Reference de ensamblaje válida.");
+                    throw new InvalidOperationException(L10n.T(
+                        "Solid Edge did not return a valid assembly Reference.",
+                        "Solid Edge no devolvió una Reference de ensamblaje válida."));
                 }
                 created = null;
                 return reference;
@@ -479,7 +494,9 @@ namespace SE_HardwareInserter.SolidEdge
                     catch (Exception cleanupException)
                     {
                         cleanupDiagnostics.Add(new InvalidOperationException(
-                            "No se pudo eliminar la occurrence creada antes de fallar BeginInsertion.",
+                            L10n.T(
+                                "The occurrence created before BeginInsertion failed could not be deleted.",
+                                "No se pudo eliminar la occurrence creada antes de fallar BeginInsertion."),
                             cleanupException));
                     }
 
@@ -545,7 +562,9 @@ namespace SE_HardwareInserter.SolidEdge
                 documentType != SolidEdgeFramework.DocumentTypeConstants.igSyncAssemblyDocument &&
                 documentType != SolidEdgeFramework.DocumentTypeConstants.igWeldmentAssemblyDocument)
             {
-                throw new InvalidOperationException("El documento activo no es un ensamblaje compatible.");
+                throw new InvalidOperationException(L10n.T(
+                    "The active document is not a supported assembly.",
+                    "El documento activo no es un ensamblaje compatible."));
             }
 
             object? activeDocument = null;
@@ -554,7 +573,9 @@ namespace SE_HardwareInserter.SolidEdge
                 activeDocument = application.ActiveDocument;
                 if (!(activeDocument is AssemblyDocument assembly))
                 {
-                    throw new InvalidOperationException("Solid Edge no devolvió un AssemblyDocument válido.");
+                    throw new InvalidOperationException(L10n.T(
+                        "Solid Edge did not return a valid AssemblyDocument.",
+                        "Solid Edge no devolvió un AssemblyDocument válido."));
                 }
                 activeDocument = null;
                 return assembly;
@@ -571,7 +592,9 @@ namespace SE_HardwareInserter.SolidEdge
             var fullName = assembly.FullName;
             if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fullName))
             {
-                throw new InvalidOperationException("Guarde el ensamblaje antes de insertar hardware.");
+                throw new InvalidOperationException(L10n.T(
+                    "Save the assembly before inserting hardware.",
+                    "Guarde el ensamblaje antes de insertar hardware."));
             }
             return new AssemblyIdentity(directory, fullName);
         }

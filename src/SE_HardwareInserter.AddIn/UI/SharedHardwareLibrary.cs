@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using SE_HardwareInserter.Core.Library;
+using SE_HardwareInserter.Core.Localization;
 using SE_HardwareInserter.Core.Preferences;
 using SE_HardwareInserter.SolidEdge;
 
@@ -100,7 +101,8 @@ namespace SE_HardwareInserter.AddIn.UI
             _loading = false;
             if (error != null)
             {
-                ErrorReported?.Invoke("No se pudo abrir la librería: " + error.Message);
+                ErrorReported?.Invoke(
+                    L10n.T("The library could not be opened: ", "No se pudo abrir la librería: ") + error.Message);
                 Changed?.Invoke(this, EventArgs.Empty);
                 return;
             }
@@ -123,7 +125,9 @@ namespace SE_HardwareInserter.AddIn.UI
                 }
                 catch (Exception ex)
                 {
-                    ErrorReported?.Invoke("No se pudo guardar la carpeta elegida: " + ex.Message);
+                    ErrorReported?.Invoke(
+                        L10n.T("The chosen folder could not be saved: ", "No se pudo guardar la carpeta elegida: ") +
+                        ex.Message);
                 }
             }
             Changed?.Invoke(this, EventArgs.Empty);
@@ -146,7 +150,9 @@ namespace SE_HardwareInserter.AddIn.UI
             _dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_disposed || !ReferenceEquals(sender, _library)) return;
-                ErrorReported?.Invoke("No se pudo actualizar la librería: " + e.Exception.Message);
+                ErrorReported?.Invoke(
+                    L10n.T("The library could not be refreshed: ", "No se pudo actualizar la librería: ") +
+                    e.Exception.Message);
             }));
         }
 

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using SE_HardwareInserter.Core.Diagnostics;
+using SE_HardwareInserter.Core.Localization;
 using SE_HardwareInserter.Core.Preferences;
 using SE_HardwareInserter.Core.Updates;
 
@@ -90,7 +91,9 @@ namespace SE_HardwareInserter.AddIn.UI
                     _cancellation.Token).ConfigureAwait(false);
                 if (_disposed) return;
 
-                using (Process.Start(new ProcessStartInfo(installer, InstallerArguments) { UseShellExecute = false }))
+                // /LANG: la actualización conserva el idioma que ve el usuario aunque no haya dato del instalador.
+                var arguments = InstallerArguments + " /LANG=" + InstallerLanguage.NameOf(L10n.Language);
+                using (Process.Start(new ProcessStartInfo(installer, arguments) { UseShellExecute = false }))
                 {
                     // Solo se arranca: el instalador sigue vivo tras cerrar Solid Edge.
                 }
@@ -106,10 +109,12 @@ namespace SE_HardwareInserter.AddIn.UI
                 // async void en un add-in: ninguna excepción puede escapar hacia Solid Edge.
                 LogError("No se pudo preparar la actualización.", exception);
                 var reason = exception is Win32Exception
-                    ? "Windows no dejó arrancar el instalador."
+                    ? L10n.T(
+                        "Windows did not allow the installer to start.",
+                        "Windows no dejó arrancar el instalador.")
                     : exception is InvalidDataException
                         ? exception.Message
-                        : "No se pudo descargar el instalador.";
+                        : L10n.T("The installer could not be downloaded.", "No se pudo descargar el instalador.");
                 SetState(UpdateState.Failed, reason);
             }
         }

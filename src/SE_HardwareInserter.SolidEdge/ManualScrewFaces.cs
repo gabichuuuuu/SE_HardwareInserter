@@ -1,5 +1,6 @@
 using System;
 using SE_HardwareInserter.Core.Geometry;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeFramework;
 using SolidEdgeGeometry;
 
@@ -73,7 +74,9 @@ namespace SE_HardwareInserter.SolidEdge
                 geometry = supportFace.Geometry;
                 if (!(geometry is Plane plane))
                 {
-                    throw new InvalidOperationException("La segunda cara debe ser la cara plana de asiento.");
+                    throw new InvalidOperationException(L10n.T(
+                        "The second face must be the flat seat face.",
+                        "La segunda cara debe ser la cara plana de asiento."));
                 }
 
                 var normal = FaceGeometryReader.DescribePlane(0, supportFace, plane)?.OutwardNormal;
@@ -119,7 +122,9 @@ namespace SE_HardwareInserter.SolidEdge
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (!(located is Reference reference))
             {
-                throw new InvalidOperationException("Haga clic sobre una cara del hardware recién insertado.");
+                throw new InvalidOperationException(L10n.T(
+                    "Click a face of the hardware just inserted.",
+                    "Haga clic sobre una cara del hardware recién insertado."));
             }
 
             if (_axisReference == null)

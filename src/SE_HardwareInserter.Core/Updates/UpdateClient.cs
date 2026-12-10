@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using SE_HardwareInserter.Core.Localization;
 
 namespace SE_HardwareInserter.Core.Updates
 {
@@ -108,8 +109,9 @@ namespace SE_HardwareInserter.Core.Updates
 
                 if (!string.Equals(ComputeSha256(partial), manifest.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException(
-                        "El instalador descargado no coincide con el publicado (SHA-256); se ha descartado.");
+                    throw new InvalidDataException(L10n.T(
+                        "The downloaded installer does not match the published one (SHA-256); it was discarded.",
+                        "El instalador descargado no coincide con el publicado (SHA-256); se ha descartado."));
                 }
 
                 if (File.Exists(path)) File.Delete(path);

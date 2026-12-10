@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SE_HardwareInserter.Core.Geometry;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeAssembly;
 using SolidEdgeGeometry;
 
@@ -38,7 +39,9 @@ namespace SE_HardwareInserter.SolidEdge
                 if (screwOccurrence.Subassembly)
                 {
                     return ScrewGeometryResolution.CreateUnsupported(
-                        "El hardware insertado es un subconjunto; la resolución automática solo admite piezas.");
+                        L10n.T(
+                            "The inserted hardware is a subassembly; automatic resolution only supports parts.",
+                            "El hardware insertado es un subconjunto; la resolución automática solo admite piezas."));
                 }
 
                 bodyObject = GetOwnedPartBody(screwOccurrence);
@@ -46,7 +49,9 @@ namespace SE_HardwareInserter.SolidEdge
                 if (body == null)
                 {
                     return ScrewGeometryResolution.CreateUnsupported(
-                        "La occurrence no expone un Body compatible con la interop cargada.");
+                        L10n.T(
+                            "The occurrence does not expose a Body compatible with the loaded interop.",
+                            "La occurrence no expone un Body compatible con la interop cargada."));
                 }
 
                 facesObject = body.Faces[FeatureTopologyQueryTypeConstants.igQueryAll];
@@ -54,7 +59,9 @@ namespace SE_HardwareInserter.SolidEdge
                 if (faces == null)
                 {
                     return ScrewGeometryResolution.CreateUnsupported(
-                        "El Body no expone una colección Faces compatible con la interop cargada.");
+                        L10n.T(
+                            "The Body does not expose a Faces collection compatible with the loaded interop.",
+                            "El Body no expone una colección Faces compatible con la interop cargada."));
                 }
 
                 for (var index = 1; index <= faces.Count; index++)
@@ -126,7 +133,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     return ScrewGeometryResolution.CreateAmbiguous(
                         classification.Message +
-                        " La topología estaba incompleta y no permite confirmar automáticamente la pareja.");
+                        L10n.T(
+                            " The topology was incomplete and does not allow confirming the pair automatically.",
+                            " La topología estaba incompleta y no permite confirmar automáticamente la pareja."));
                 }
 
                 var selectedCylinder = cylinderCandidates.Single(
@@ -198,7 +207,9 @@ namespace SE_HardwareInserter.SolidEdge
 
         private static string AppendTopologyWarning(string message, bool topologyIncomplete) =>
             topologyIncomplete
-                ? message + " Parte de la topología no pudo describirse con seguridad."
+                ? message + L10n.T(
+                    " Part of the topology could not be described reliably.",
+                    " Parte de la topología no pudo describirse con seguridad.")
                 : message;
 
         private sealed class OwnedCylinderCandidate : IDisposable
@@ -215,7 +226,9 @@ namespace SE_HardwareInserter.SolidEdge
 
             public Face TakeFace()
             {
-                var face = _face ?? throw new InvalidOperationException("La cara cilíndrica ya fue transferida.");
+                var face = _face ?? throw new InvalidOperationException(L10n.T(
+                    "The cylindrical face was already transferred.",
+                    "La cara cilíndrica ya fue transferida."));
                 _face = null;
                 return face;
             }
@@ -240,7 +253,9 @@ namespace SE_HardwareInserter.SolidEdge
 
             public Face TakeFace()
             {
-                var face = _face ?? throw new InvalidOperationException("La cara plana ya fue transferida.");
+                var face = _face ?? throw new InvalidOperationException(L10n.T(
+                    "The flat face was already transferred.",
+                    "La cara plana ya fue transferida."));
                 _face = null;
                 return face;
             }

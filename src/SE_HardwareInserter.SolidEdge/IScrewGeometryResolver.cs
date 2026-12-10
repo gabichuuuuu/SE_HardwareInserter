@@ -1,5 +1,6 @@
 using System;
 using SE_HardwareInserter.Core.Geometry;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeAssembly;
 using SolidEdgeGeometry;
 
@@ -45,12 +46,16 @@ namespace SE_HardwareInserter.SolidEdge
         /// <summary>Cara cilíndrica del vástago, usada como eje en <c>Relations3d.AddAxial</c>.</summary>
         public Face AxisFace => Status == AutomaticResolution.Resolved && _axisFace != null
             ? _axisFace
-            : throw new InvalidOperationException("La resolución automática no contiene una cara axial.");
+            : throw new InvalidOperationException(L10n.T(
+                "The automatic resolution has no axial face.",
+                "La resolución automática no contiene una cara axial."));
 
         /// <summary>Cara plana inferior de la cabeza, usada en <c>Relations3d.AddPlanar</c>.</summary>
         public Face HeadBottomFace => Status == AutomaticResolution.Resolved && _headBottomFace != null
             ? _headBottomFace
-            : throw new InvalidOperationException("La resolución automática no contiene una cara de apoyo.");
+            : throw new InvalidOperationException(L10n.T(
+                "The automatic resolution has no support face.",
+                "La resolución automática no contiene una cara de apoyo."));
 
         /// <summary>
         /// Normal exterior del asiento en coordenadas de la pieza (apunta de la cabeza hacia el
@@ -72,7 +77,9 @@ namespace SE_HardwareInserter.SolidEdge
                 headBottomFace ?? throw new ArgumentNullException(nameof(headBottomFace)),
                 seatOutwardNormal,
                 shankDiameterMm,
-                "Las caras axial y de apoyo tienen candidatos dominantes únicos.");
+                L10n.T(
+                    "The axial and support faces have unique dominant candidates.",
+                    "Las caras axial y de apoyo tienen candidatos dominantes únicos."));
 
         internal static ScrewGeometryResolution CreateAmbiguous(string message) =>
             new ScrewGeometryResolution(AutomaticResolution.Ambiguous, null, null, null, 0, message);

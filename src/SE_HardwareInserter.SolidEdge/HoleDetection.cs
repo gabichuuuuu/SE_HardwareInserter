@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using SE_HardwareInserter.Core.Geometry;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeAssembly;
 using SolidEdgeGeometry;
 
@@ -121,11 +122,15 @@ namespace SE_HardwareInserter.SolidEdge
             if (occurrence.Subassembly)
             {
                 throw new InvalidOperationException(
-                    "La selección es un subconjunto. Seleccione una pieza del ensamblaje activo.");
+                    L10n.T(
+                        "The selection is a subassembly. Select a part of the active assembly.",
+                        "La selección es un subconjunto. Seleccione una pieza del ensamblaje activo."));
             }
             if (!FaceGeometryReader.TryReadMatrix(occurrence, out var matrix))
             {
-                throw new InvalidOperationException("Solid Edge no devolvió la posición de la pieza seleccionada.");
+                throw new InvalidOperationException(L10n.T(
+                    "Solid Edge did not return the position of the selected part.",
+                    "Solid Edge no devolvió la posición de la pieza seleccionada."));
             }
 
             var occurrenceName = occurrence.Name;
@@ -140,12 +145,16 @@ namespace SE_HardwareInserter.SolidEdge
                 bodyObject = IndexBasedScrewGeometryResolver.GetOwnedPartBody(occurrence);
                 if (!(bodyObject is Body body))
                 {
-                    throw new InvalidOperationException("La pieza seleccionada no tiene un cuerpo de diseño legible.");
+                    throw new InvalidOperationException(L10n.T(
+                        "The selected part has no readable design body.",
+                        "La pieza seleccionada no tiene un cuerpo de diseño legible."));
                 }
                 facesObject = body.Faces[FeatureTopologyQueryTypeConstants.igQueryAll];
                 if (!(facesObject is Faces faces))
                 {
-                    throw new InvalidOperationException("Solid Edge no devolvió las caras de la pieza seleccionada.");
+                    throw new InvalidOperationException(L10n.T(
+                        "Solid Edge did not return the faces of the selected part.",
+                        "Solid Edge no devolvió las caras de la pieza seleccionada."));
                 }
 
                 for (var index = 1; index <= faces.Count; index++)

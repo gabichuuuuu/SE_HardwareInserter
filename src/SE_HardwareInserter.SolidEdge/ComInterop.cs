@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeFramework;
 
 namespace SE_HardwareInserter.SolidEdge
@@ -95,7 +96,9 @@ namespace SE_HardwareInserter.SolidEdge
                 if (topOccurrence == null)
                 {
                     throw new InvalidOperationException(
-                        "Solid Edge no devolvió la occurrence superior de la referencia.");
+                        L10n.T(
+                            "Solid Edge did not return the top occurrence of the reference.",
+                            "Solid Edge no devolvió la occurrence superior de la referencia."));
                 }
 
                 var result = topOccurrence;

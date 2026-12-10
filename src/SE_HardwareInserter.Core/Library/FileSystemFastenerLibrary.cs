@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using SE_HardwareInserter.Core.Localization;
 
 namespace SE_HardwareInserter.Core.Library
 {
@@ -207,13 +208,19 @@ namespace SE_HardwareInserter.Core.Library
         {
             if (string.IsNullOrWhiteSpace(rootPath))
             {
-                throw new ArgumentException("La carpeta raíz de la librería no puede estar vacía.", nameof(rootPath));
+                throw new ArgumentException(
+                    L10n.T(
+                        "The library root folder cannot be empty.",
+                        "La carpeta raíz de la librería no puede estar vacía."),
+                    nameof(rootPath));
             }
 
             var normalizedRoot = Path.GetFullPath(rootPath);
             if (!Directory.Exists(normalizedRoot))
             {
-                throw new DirectoryNotFoundException($"No existe la carpeta de librería '{rootPath}'.");
+                throw new DirectoryNotFoundException(L10n.T(
+                    $"The library folder '{rootPath}' does not exist.",
+                    $"No existe la carpeta de librería '{rootPath}'."));
             }
 
             return normalizedRoot;

@@ -9,7 +9,7 @@
 #endif
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.4"
+  #define MyAppVersion "1.0.5"
 #endif
 
 #ifndef BuildOutputDir
@@ -64,9 +64,28 @@ SetupLogging=yes
 ; Una sola instalación a la vez: el aviso de actualización puede arrancar el instalador más de una vez.
 SetupMutex=SE_HardwareInserterSetup
 
+; El add-in muestra su interfaz en el idioma elegido aquí: lee «Inno Setup: Language» de la clave de
+; desinstalación (InstallerLanguage en Core), con estos mismos nombres. Un idioma nuevo necesita
+; también sus textos en el add-in.
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[CustomMessages]
+english.SolidEdgeOpenInstall=Solid Edge is open or still closing. Save your work, close it and click Retry to install or update SE_HardwareInserter.
+spanish.SolidEdgeOpenInstall=Solid Edge está abierto o todavía se está cerrando. Guarde su trabajo, ciérrelo y pulse Reintentar para instalar o actualizar SE_HardwareInserter.
+english.SolidEdgeOpenUninstall=Solid Edge is open or still closing. Save your work, close it and click Retry to uninstall SE_HardwareInserter.
+spanish.SolidEdgeOpenUninstall=Solid Edge está abierto o todavía se está cerrando. Guarde su trabajo, ciérrelo y pulse Reintentar para desinstalar SE_HardwareInserter.
+english.PreviousInstallUnknown=A previous installation with the same AppId exists in an unrecognized location. Uninstall it manually before continuing.
+spanish.PreviousInstallUnknown=Existe una instalación previa con el mismo AppId en una ubicación no reconocida. Desinstálela manualmente antes de continuar.
+english.CodeBaseFailed=The CodeBase URI could not be computed by the 64-bit helper.
+spanish.CodeBaseFailed=No se pudo calcular el CodeBase URI mediante el helper de 64 bits.
+english.CodeBaseInvalid=The helper returned an invalid CodeBase URI.
+spanish.CodeBaseInvalid=El helper devolvió un CodeBase URI no válido.
+english.CodeBaseEmpty=The helper returned an empty CodeBase URI.
+spanish.CodeBaseEmpty=El helper devolvió un CodeBase URI vacío.
+english.ActivationFailed=The installed add-in could not be activated through its CLSID. An antivirus or a policy may be blocking per-user COM registration. Details in the installation log (Setup Log*.txt in the TEMP folder).
+spanish.ActivationFailed=El add-in instalado no pudo activarse mediante su CLSID. Puede que un antivirus o una directiva bloquee el registro COM por usuario. Detalles en el log de instalación (Setup Log*.txt en la carpeta TEMP).
 
 [Files]
 Source: "{#BuildOutputDir}\SE_HardwareInserter.AddIn.dll"; DestDir: "{app}"; Flags: ignoreversion
@@ -99,8 +118,8 @@ Root: HKCU64; Subkey: "Software\Classes\CLSID\{#AddInClsid}\Implemented Categori
 Root: HKCU64; Subkey: "Software\Classes\CLSID\{#AddInClsid}"; ValueType: dword; ValueName: "AutoConnect"; ValueData: "1"
 Root: HKCU64; Subkey: "Software\Classes\CLSID\{#AddInClsid}\Implemented Categories\{#SolidEdgeAddInCategory}"; ValueType: none
 Root: HKCU64; Subkey: "Software\Classes\CLSID\{#AddInClsid}\Environment Categories\{#AssemblyEnvironmentCategory}"; ValueType: none
-Root: HKCU64; Subkey: "Software\Solid Edge\Add-Ins\{#AddInClsid}"; ValueType: string; ValueName: "Description"; ValueData: "SE_HardwareInserter: inserción de tornillería y anchors desde librería local."; Flags: uninsdeletekey
-Root: HKCU64; Subkey: "Software\Solid Edge\Add-Ins\{#AddInClsid}"; ValueType: string; ValueName: "Summary"; ValueData: "Add-in para inserción automática de hardware en ensamblajes de Solid Edge."
+Root: HKCU64; Subkey: "Software\Solid Edge\Add-Ins\{#AddInClsid}"; ValueType: string; ValueName: "Description"; ValueData: "SE_HardwareInserter: inserts fasteners and anchors from a local library."; Flags: uninsdeletekey
+Root: HKCU64; Subkey: "Software\Solid Edge\Add-Ins\{#AddInClsid}"; ValueType: string; ValueName: "Summary"; ValueData: "Add-in for automatic hardware insertion in Solid Edge assemblies."
 Root: HKCU64; Subkey: "Software\Solid Edge\Add-Ins\{#AddInClsid}"; ValueType: dword; ValueName: "Visible"; ValueData: "1"
 
 [Code]
@@ -140,14 +159,13 @@ begin
   end;
 end;
 
-function ConfirmSolidEdgeClosed(const ActionText: String): Boolean;
+function ConfirmSolidEdgeClosed(const MessageText: String): Boolean;
 begin
   Result := True;
   while IsSolidEdgeRunning() or IsSolidEdgeProcessRunning() do
   begin
     if SuppressibleMsgBox(
-        'Solid Edge está abierto o todavía se está cerrando. Guarde su trabajo, ciérrelo y pulse ' +
-        'Reintentar para ' + ActionText + '.',
+        MessageText,
         mbError,
         MB_RETRYCANCEL,
         IDCANCEL) <> IDRETRY then
@@ -235,8 +253,7 @@ begin
   begin
     Log('Ambiguous previous uninstall command: ' + CommandLine);
     SuppressibleMsgBox(
-      'Existe una instalación previa con el mismo AppId en una ubicación no reconocida. ' +
-      'Desinstálela manualmente antes de continuar.',
+      CustomMessage('PreviousInstallUnknown'),
       mbError,
       MB_OK,
       IDOK);
@@ -263,14 +280,14 @@ begin
   if HasCommandLineSwitch('/WAITFORSOLIDEDGE') then
     Result := WaitForSolidEdgeToClose()
   else
-    Result := ConfirmSolidEdgeClosed('instalar o actualizar SE_HardwareInserter');
+    Result := ConfirmSolidEdgeClosed(CustomMessage('SolidEdgeOpenInstall'));
   if Result then
     Result := HandlePreviousSameAppId();
 end;
 
 function InitializeUninstall(): Boolean;
 begin
-  Result := ConfirmSolidEdgeClosed('desinstalar SE_HardwareInserter');
+  Result := ConfirmSolidEdgeClosed(CustomMessage('SolidEdgeOpenUninstall'));
 end;
 
 function GetAddInCodeBase(Param: String): String;
@@ -305,16 +322,16 @@ begin
       SW_HIDE,
       ewWaitUntilTerminated,
       ResultCode) or (ResultCode <> 0) then
-    RaiseException('No se pudo calcular el CodeBase URI mediante el helper de 64 bits.');
+    RaiseException(CustomMessage('CodeBaseFailed'));
 
   Lines := TStringList.Create;
   try
     Lines.LoadFromFile(OutputPath);
     if Lines.Count <> 1 then
-      RaiseException('El helper devolvió un CodeBase URI no válido.');
+      RaiseException(CustomMessage('CodeBaseInvalid'));
     CachedCodeBase := Trim(Lines[0]);
     if CachedCodeBase = '' then
-      RaiseException('El helper devolvió un CodeBase URI vacío.');
+      RaiseException(CustomMessage('CodeBaseEmpty'));
   finally
     Lines.Free;
     DeleteFile(OutputPath);
@@ -381,9 +398,9 @@ begin
     RegKeyExists(HKCU64, ClsidPath + '\Implemented Categories\{#SolidEdgeAddInCategoryText}') and
     RegKeyExists(HKCU64, ClsidPath + '\Environment Categories\{#AssemblyEnvironmentCategoryText}') and
     RegistryStringEquals(SolidEdgePath, 'Description',
-      'SE_HardwareInserter: inserción de tornillería y anchors desde librería local.') and
+      'SE_HardwareInserter: inserts fasteners and anchors from a local library.') and
     RegistryStringEquals(SolidEdgePath, 'Summary',
-      'Add-in para inserción automática de hardware en ensamblajes de Solid Edge.') and
+      'Add-in for automatic hardware insertion in Solid Edge assemblies.') and
     RegistryDwordEquals(SolidEdgePath, 'Visible', 1);
 end;
 
@@ -432,9 +449,7 @@ begin
   if not RegistrationReadbackIsValid() then
     Log('Registry readback differs from the expected contract; checking COM activation.');
   if not CanActivateRegisteredAddIn() then
-    RaiseException(
-      'El add-in instalado no pudo activarse mediante su CLSID. Puede que un antivirus o una ' +
-      'directiva bloquee el registro COM por usuario. Detalles en el log de instalación (%TEMP%\Setup Log*.txt).');
+    RaiseException(CustomMessage('ActivationFailed'));
 
   { Solo después de activar la versión nueva se retiran binarios legacy conocidos. }
   RemoveKnownLegacyFiles();
