@@ -64,7 +64,9 @@ equipo ni del usuario. Sin red, o si falla, no se muestra nada. Para desactivarl
    recuerda.
 3. Elige **Operación** o **Pieza**, pulsa **Detectar agujeros** y haz clic en el modelo. Clic
    derecho, Intro o Esc para terminar.
-4. Elige un diámetro de la lista y después el hardware en el árbol.
+4. Elige un diámetro de la lista y después el hardware en el árbol. El árbol aparece con las
+   carpetas cerradas y recuerda las que abres; las abre todas mientras el filtro o un agujero
+   detectado lo reducen.
 5. Pulsa **Aceptar** (o doble clic). **Invertir lado de entrada** cambia el lado por el que entra
    la cabeza.
 

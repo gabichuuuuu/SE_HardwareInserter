@@ -58,6 +58,9 @@ namespace SE_HardwareInserter.AddIn.UI
         private Point? _dragStart;
         private LibraryItem? _dragItem;
         private bool _dragging;
+        private readonly HashSet<string> _userExpandedFolders =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool _treeForceExpanded;
 
         internal HardwarePickerControl(
             SolidEdgeFramework.Application solidEdgeApp,
@@ -204,12 +207,20 @@ namespace SE_HardwareInserter.AddIn.UI
 
         private void RefreshTree()
         {
-            // La librería llega vacía mientras se escanea: «anterior» es un árbol que ya mostró algo.
-            var hadPreviousTree = LibraryTree.ItemsSource is IReadOnlyList<LibraryTreeNode> previous
-                && previous.Count > 0;
-            var expandedFolders = CaptureExpandedFolders();
+            // El árbol empieza plegado y conserva las carpetas que abre el usuario. Un filtro (de
+            // texto o por agujero) lo despliega entero, y eso no cuenta como abierto por el usuario.
+            // La librería llega vacía mientras se escanea: un árbol vacío no borra lo recordado.
+            if (!_treeForceExpanded && LibraryTree.ItemsSource is IReadOnlyList<LibraryTreeNode> previous
+                && previous.Count > 0)
+            {
+                _userExpandedFolders.Clear();
+                CaptureExpandedFolders(previous, _userExpandedFolders);
+            }
             var group = HoleGroupsList.SelectedItem as HoleGroupItem;
             var onlyFitting = group != null && ShowAllCheckBox.IsChecked != true;
+            var forceExpand = onlyFitting || !string.IsNullOrEmpty(_filter);
+            // Al quitar el filtro, la carpeta del elemento elegido queda abierta para no ocultarlo.
+            var revealSelection = _treeForceExpanded && !forceExpand;
             var root = new LibraryFolderBuilder(string.Empty);
             var separators = new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
             _fittingCount = 0;
@@ -234,33 +245,26 @@ namespace SE_HardwareInserter.AddIn.UI
                 }
 
                 var segments = item.RelativePath.Split(separators, StringSplitOptions.RemoveEmptyEntries);
+                var isSelected = string.Equals(
+                    item.RelativePath,
+                    _selectedRelativePath,
+                    StringComparison.OrdinalIgnoreCase);
                 var folder = root;
                 for (var index = 0; index < segments.Length - 1; index++)
                 {
                     folder = folder.GetOrAddFolder(segments[index]);
+                    if (isSelected && revealSelection) _userExpandedFolders.Add(folder.RelativePath);
                 }
                 folder.AddItem(item, diameter, !fits);
-                if (string.Equals(item.RelativePath, _selectedRelativePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    _selectedItem = item;
-                }
+                if (isSelected) _selectedItem = item;
             }
 
             LibraryTree.ItemsSource = root.CreateChildren(
                 _selectedRelativePath,
-                expandedFolders,
-                expandAll: !hadPreviousTree || onlyFitting);
+                _userExpandedFolders,
+                expandAll: forceExpand);
+            _treeForceExpanded = forceExpand;
             UpdateUiState();
-        }
-
-        private HashSet<string> CaptureExpandedFolders()
-        {
-            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (LibraryTree.ItemsSource is IEnumerable<LibraryTreeNode> roots)
-            {
-                CaptureExpandedFolders(roots, paths);
-            }
-            return paths;
         }
 
         private static void CaptureExpandedFolders(

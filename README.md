@@ -63,7 +63,9 @@ The panel is in Spanish; the labels below are the ones it shows.
    It is remembered.
 3. Choose **Operación** or **Pieza**, click **Detectar agujeros** and click in the model.
    Right-click, Enter or Esc to finish.
-4. Pick a diameter from the list, then the hardware in the tree.
+4. Pick a diameter from the list, then the hardware in the tree. The tree starts with its folders
+   closed and remembers the ones you open; it opens all of them while the filter or a detected hole
+   narrows it down.
 5. Click **Aceptar** (or double-click). Use **Invertir lado de entrada** to flip the side the head
    goes in.
 
