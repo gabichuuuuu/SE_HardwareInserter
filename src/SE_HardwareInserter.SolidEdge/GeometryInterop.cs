@@ -1,4 +1,5 @@
 using System;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeFramework;
 using SolidEdgeGeometry;
 
@@ -18,7 +19,9 @@ namespace SE_HardwareInserter.SolidEdge
                 if (!(entity is Face face))
                 {
                     throw new InvalidOperationException(
-                        "La referencia seleccionada no apunta a una cara de Solid Edge.");
+                        L10n.T(
+                            "The selected reference does not point to a Solid Edge face.",
+                            "La referencia seleccionada no apunta a una cara de Solid Edge."));
                 }
 
                 entity = null;
@@ -38,14 +41,18 @@ namespace SE_HardwareInserter.SolidEdge
                 geometry = face.Geometry;
                 if (!(geometry is Cylinder cylinder))
                 {
-                    throw new InvalidOperationException("La referencia axial no apunta a una cara cilíndrica.");
+                    throw new InvalidOperationException(L10n.T(
+                        "The axial reference does not point to a cylindrical face.",
+                        "La referencia axial no apunta a una cara cilíndrica."));
                 }
 
                 const double MetresToMillimetres = 1000.0;
                 var diameter = cylinder.Radius * 2.0 * MetresToMillimetres;
                 if (double.IsNaN(diameter) || double.IsInfinity(diameter) || diameter <= 0)
                 {
-                    throw new InvalidOperationException("La cara cilíndrica devolvió un radio no válido.");
+                    throw new InvalidOperationException(L10n.T(
+                        "The cylindrical face returned an invalid radius.",
+                        "La cara cilíndrica devolvió un radio no válido."));
                 }
                 return diameter;
             }
@@ -57,12 +64,16 @@ namespace SE_HardwareInserter.SolidEdge
 
         public static void EnsureCylinder(Face face)
         {
-            EnsureGeometry<Cylinder>(face, "La referencia axial no apunta a una cara cilíndrica.");
+            EnsureGeometry<Cylinder>(face, L10n.T(
+                "The axial reference does not point to a cylindrical face.",
+                "La referencia axial no apunta a una cara cilíndrica."));
         }
 
         public static void EnsurePlane(Face face)
         {
-            EnsureGeometry<Plane>(face, "La referencia de apoyo no apunta a una cara plana.");
+            EnsureGeometry<Plane>(face, L10n.T(
+                "The support reference does not point to a flat face.",
+                "La referencia de apoyo no apunta a una cara plana."));
         }
 
         public static Array GetPointOnFace(Face face)
@@ -74,7 +85,9 @@ namespace SE_HardwareInserter.SolidEdge
             face.GetParamRange(ref min, ref max);
             if (min.Rank != 1 || max.Rank != 1 || min.Length < 2 || max.Length < 2)
             {
-                throw new InvalidOperationException("Solid Edge devolvió un rango paramétrico no válido.");
+                throw new InvalidOperationException(L10n.T(
+                    "Solid Edge returned an invalid parametric range.",
+                    "Solid Edge devolvió un rango paramétrico no válido."));
             }
 
             Array parameters = new double[2];
@@ -85,7 +98,9 @@ namespace SE_HardwareInserter.SolidEdge
             face.GetPointAtParam(1, ref parameters, ref points);
             if (points.Rank != 1 || points.Length < 3)
             {
-                throw new InvalidOperationException("Solid Edge no devolvió un punto XYZ válido sobre la cara.");
+                throw new InvalidOperationException(L10n.T(
+                    "Solid Edge did not return a valid XYZ point on the face.",
+                    "Solid Edge no devolvió un punto XYZ válido sobre la cara."));
             }
 
             var result = new double[3];
@@ -94,7 +109,9 @@ namespace SE_HardwareInserter.SolidEdge
                 var value = ReadDouble(points, index);
                 if (double.IsNaN(value) || double.IsInfinity(value))
                 {
-                    throw new InvalidOperationException("Solid Edge devolvió coordenadas no finitas sobre la cara.");
+                    throw new InvalidOperationException(L10n.T(
+                        "Solid Edge returned non-finite coordinates on the face.",
+                        "Solid Edge devolvió coordenadas no finitas sobre la cara."));
                 }
                 result[index] = value;
             }

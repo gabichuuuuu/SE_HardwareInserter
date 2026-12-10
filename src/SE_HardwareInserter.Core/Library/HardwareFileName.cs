@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using SE_HardwareInserter.Core.Localization;
 
 namespace SE_HardwareInserter.Core.Library
 {
@@ -28,27 +29,39 @@ namespace SE_HardwareInserter.Core.Library
 
             if (name.Length == 0)
             {
-                throw new ArgumentException("Escriba un nombre para el archivo de hardware.", nameof(requested));
+                throw new ArgumentException(
+                    L10n.T("Type a name for the hardware file.", "Escriba un nombre para el archivo de hardware."),
+                    nameof(requested));
             }
             if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains("/") || name.Contains("\\"))
             {
                 throw new ArgumentException(
-                    "El nombre no puede contener \\ / : * ? \" < > | ni caracteres de control.",
+                    L10n.T(
+                        "The name cannot contain \\ / : * ? \" < > | or control characters.",
+                        "El nombre no puede contener \\ / : * ? \" < > | ni caracteres de control."),
                     nameof(requested));
             }
             if (name.EndsWith(".", StringComparison.Ordinal) || name.StartsWith(".", StringComparison.Ordinal))
             {
-                throw new ArgumentException("El nombre no puede empezar ni terminar en punto.", nameof(requested));
+                throw new ArgumentException(
+                    L10n.T(
+                        "The name cannot start or end with a period.",
+                        "El nombre no puede empezar ni terminar en punto."),
+                    nameof(requested));
             }
 
             var stem = name.Split('.')[0].Trim();
             if (ReservedNames.Contains(stem, StringComparer.OrdinalIgnoreCase))
             {
-                throw new ArgumentException($"«{name}» es un nombre reservado de Windows.", nameof(requested));
+                throw new ArgumentException(
+                    L10n.T($"“{name}” is a name reserved by Windows.", $"«{name}» es un nombre reservado de Windows."),
+                    nameof(requested));
             }
             if (name.Length > 200)
             {
-                throw new ArgumentException("El nombre es demasiado largo.", nameof(requested));
+                throw new ArgumentException(
+                    L10n.T("The name is too long.", "El nombre es demasiado largo."),
+                    nameof(requested));
             }
 
             return name + ".par";

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SE_HardwareInserter.Core.Localization;
 
 namespace SE_HardwareInserter.Core.Geometry
 {
@@ -227,24 +228,32 @@ namespace SE_HardwareInserter.Core.Geometry
                 {
                     return Unresolved(
                         FastenerGeometryStatus.Ambiguous,
-                        "El vástago tiene caras de apoyo en sus dos extremos; use selección guiada.");
+                        L10n.T(
+                            "The shank has support faces at both ends; use guided selection.",
+                            "El vástago tiene caras de apoyo en sus dos extremos; use selección guiada."));
                 }
                 if (hasUnverified)
                 {
                     return Unresolved(
                         FastenerGeometryStatus.Ambiguous,
-                        "Hay candidatos compatibles, pero faltan datos para demostrar qué plano es el asiento.");
+                        L10n.T(
+                            "There are compatible candidates, but data is missing to prove which plane is the seat.",
+                            "Hay candidatos compatibles, pero faltan datos para demostrar qué plano es el asiento."));
                 }
                 return Unresolved(
                     FastenerGeometryStatus.Unsupported,
-                    "No hay un vástago compatible con el diámetro del agujero y una cara de asiento en su extremo.");
+                    L10n.T(
+                        "There is no shank matching the hole diameter with a seat face at its end.",
+                        "No hay un vástago compatible con el diámetro del agujero y una cara de asiento en su extremo."));
             }
 
             if (hasUnverified || hasTwoEndedGroup)
             {
                 return Unresolved(
                     FastenerGeometryStatus.Ambiguous,
-                    "Hay una pareja válida y otros candidatos que no pueden descartarse; use selección guiada.");
+                    L10n.T(
+                        "There is a valid pair and other candidates that cannot be ruled out; use guided selection.",
+                        "Hay una pareja válida y otros candidatos que no pueden descartarse; use selección guiada."));
             }
 
             resolved.Sort((first, second) => second.Score.CompareTo(first.Score));
@@ -253,7 +262,9 @@ namespace SE_HardwareInserter.Core.Geometry
             {
                 return Unresolved(
                     FastenerGeometryStatus.Ambiguous,
-                    "Hay varios vástagos compatibles sin uno dominante inequívoco; use selección guiada.");
+                    L10n.T(
+                        "There are several compatible shanks and none is clearly dominant; use guided selection.",
+                        "Hay varios vástagos compatibles sin uno dominante inequívoco; use selección guiada."));
             }
 
             return new FastenerGeometryClassification(
@@ -261,7 +272,9 @@ namespace SE_HardwareInserter.Core.Geometry
                 best.CylinderSourceIndex,
                 best.PlaneSourceIndex,
                 best.DiameterMm,
-                "El vástago y el asiento forman una pareja compatible dominante.");
+                L10n.T(
+                    "The shank and the seat form a dominant compatible pair.",
+                    "El vástago y el asiento forman una pareja compatible dominante."));
         }
 
         private static FastenerGeometryClassification Unresolved(FastenerGeometryStatus status, string message) =>

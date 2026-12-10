@@ -7,6 +7,7 @@
              Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"
              Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}">
     <!-- Pensado para un panel acoplado estrecho: todo en una columna y sin anchos fijos. -->
+    <!-- Cada texto va en inglés y en español con {local:Loc}; dentro de las comillas simples no puede haber otra. -->
     <UserControl.Resources>
         <Style TargetType="Button">
             <Setter Property="Padding" Value="10,3"/>
@@ -28,11 +29,12 @@
                            Foreground="{DynamicResource {x:Static SystemColors.InfoTextBrushKey}}"
                            AutomationProperties.LiveSetting="Polite"/>
                 <DockPanel Margin="0,4,0,0">
-                    <Button DockPanel.Dock="Right" x:Name="UpdateButton" Content="Actualizar"
+                    <Button DockPanel.Dock="Right" x:Name="UpdateButton"
+                            Content="{local:Loc En='Update', Es='Actualizar'}"
                             Click="UpdateButton_Click"
-                            ToolTip="Descarga el instalador, comprueba que es el publicado y lo instala al cerrar Solid Edge."/>
+                            ToolTip="{local:Loc En='Downloads the installer, checks that it is the published one and installs it when Solid Edge closes.', Es='Descarga el instalador, comprueba que es el publicado y lo instala al cerrar Solid Edge.'}"/>
                     <TextBlock VerticalAlignment="Center">
-                        <Hyperlink x:Name="UpdateNotesLink" Click="UpdateNotesLink_Click">Novedades</Hyperlink>
+                        <Hyperlink x:Name="UpdateNotesLink" Click="UpdateNotesLink_Click"><Run Text="{local:Loc En='Release notes', Es='Novedades'}"/></Hyperlink>
                     </TextBlock>
                 </DockPanel>
             </StackPanel>
@@ -40,39 +42,42 @@
 
         <!-- Carpeta raíz de la librería -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <TextBlock DockPanel.Dock="Top" Text="Librería" Style="{StaticResource SectionTitle}"/>
-            <Button DockPanel.Dock="Right" x:Name="BrowseButton" Content="Carpeta..." Margin="6,0,0,0"
+            <TextBlock DockPanel.Dock="Top" Text="{local:Loc En='Library', Es='Librería'}"
+                       Style="{StaticResource SectionTitle}"/>
+            <Button DockPanel.Dock="Right" x:Name="BrowseButton"
+                    Content="{local:Loc En='Folder...', Es='Carpeta...'}" Margin="6,0,0,0"
                     Click="BrowseButton_Click"
-                    ToolTip="Elige la carpeta raíz de la librería de hardware."/>
+                    ToolTip="{local:Loc En='Choose the root folder of the hardware library.', Es='Elige la carpeta raíz de la librería de hardware.'}"/>
             <TextBox x:Name="RootPathBox" IsReadOnly="True" VerticalContentAlignment="Center"
-                     AutomationProperties.Name="Carpeta de la librería"/>
+                     AutomationProperties.Name="{local:Loc En='Library folder', Es='Carpeta de la librería'}"/>
         </DockPanel>
 
         <!-- Detección de agujeros: qué se selecciona en Solid Edge y qué se ha encontrado -->
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <TextBlock Text="Agujeros" Style="{StaticResource SectionTitle}"/>
+            <TextBlock Text="{local:Loc En='Holes', Es='Agujeros'}" Style="{StaticResource SectionTitle}"/>
             <WrapPanel Margin="0,0,0,6">
-                <TextBlock Text="Seleccionar:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <RadioButton x:Name="ScopeFeatureRadio" Content="Operación" IsChecked="True"
+                <TextBlock Text="{local:Loc En='Select:', Es='Seleccionar:'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <RadioButton x:Name="ScopeFeatureRadio" Content="{local:Loc En='Feature', Es='Operación'}" IsChecked="True"
                              GroupName="DetectionScope" VerticalAlignment="Center" Margin="0,0,12,0"
-                             ToolTip="Clic en una cara del agujero: se toman los agujeros de esa operación."/>
-                <RadioButton x:Name="ScopePartRadio" Content="Pieza"
+                             ToolTip="{local:Loc En='Click a face of the hole: the holes of that feature are taken.', Es='Clic en una cara del agujero: se toman los agujeros de esa operación.'}"/>
+                <RadioButton x:Name="ScopePartRadio" Content="{local:Loc En='Part', Es='Pieza'}"
                              GroupName="DetectionScope" VerticalAlignment="Center"
-                             ToolTip="Clic en una pieza: se toman todos sus agujeros."/>
+                             ToolTip="{local:Loc En='Click a part: all its holes are taken.', Es='Clic en una pieza: se toman todos sus agujeros.'}"/>
             </WrapPanel>
-            <Button x:Name="DetectButton" Content="Detectar agujeros" Margin="0,0,0,6"
+            <Button x:Name="DetectButton" Content="{local:Loc En='Detect holes', Es='Detectar agujeros'}" Margin="0,0,0,6"
                     Click="DetectButton_Click"
-                    ToolTip="Activa la selección en Solid Edge. Clic derecho o Intro para terminar."/>
+                    ToolTip="{local:Loc En='Starts the selection in Solid Edge. Right-click or press Enter to finish.', Es='Activa la selección en Solid Edge. Clic derecho o Intro para terminar.'}"/>
             <ListBox x:Name="HoleGroupsList" MinHeight="44" MaxHeight="132" DisplayMemberPath="Label"
-                     AutomationProperties.Name="Agujeros detectados, por diámetro"
+                     AutomationProperties.Name="{local:Loc En='Detected holes, by diameter', Es='Agujeros detectados, por diámetro'}"
                      SelectionChanged="HoleGroupsList_SelectionChanged"/>
             <DockPanel Margin="0,6,0,0">
-                <Button DockPanel.Dock="Right" x:Name="ClearHolesButton" Content="Vaciar" Margin="6,0,0,0"
+                <Button DockPanel.Dock="Right" x:Name="ClearHolesButton"
+                        Content="{local:Loc En='Clear', Es='Vaciar'}" Margin="6,0,0,0"
                         VerticalAlignment="Top" Click="ClearHolesButton_Click"
-                        ToolTip="Vacía la lista de agujeros detectados."/>
+                        ToolTip="{local:Loc En='Clears the list of detected holes.', Es='Vacía la lista de agujeros detectados.'}"/>
                 <CheckBox x:Name="FlipSideCheckBox" VerticalAlignment="Center"
-                          ToolTip="En agujeros pasantes con apoyo en los dos lados, coloca la cabeza por el lado contrario al que mira la vista.">
-                    <TextBlock Text="Invertir lado de entrada" TextWrapping="Wrap"/>
+                          ToolTip="{local:Loc En='In through holes with a support face on both sides, places the head on the side facing away from the view.', Es='En agujeros pasantes con apoyo en los dos lados, coloca la cabeza por el lado contrario al que mira la vista.'}">
+                    <TextBlock Text="{local:Loc En='Flip entry side', Es='Invertir lado de entrada'}" TextWrapping="Wrap"/>
                 </CheckBox>
             </DockPanel>
         </StackPanel>
@@ -81,15 +86,15 @@
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <TextBlock Text="Hardware" Style="{StaticResource SectionTitle}"/>
             <DockPanel>
-                <TextBlock Text="Filtro:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock Text="{local:Loc En='Filter:', Es='Filtro:'}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBox x:Name="FilterBox" VerticalContentAlignment="Center" MinHeight="22"
                          TextChanged="FilterBox_TextChanged"
-                         AutomationProperties.Name="Filtrar la librería por nombre"/>
+                         AutomationProperties.Name="{local:Loc En='Filter the library by name', Es='Filtrar la librería por nombre'}"/>
             </DockPanel>
             <CheckBox x:Name="ShowAllCheckBox" Margin="0,6,0,0"
                       Click="ShowAllCheckBox_Click"
-                      ToolTip="Muestra también, atenuado, lo que no encaja en el agujero seleccionado o no declara su diámetro.">
-                <TextBlock Text="Mostrar toda la librería" TextWrapping="Wrap"/>
+                      ToolTip="{local:Loc En='Also shows, dimmed, what does not fit the selected hole or does not declare its diameter.', Es='Muestra también, atenuado, lo que no encaja en el agujero seleccionado o no declara su diámetro.'}">
+                <TextBlock Text="{local:Loc En='Show the whole library', Es='Mostrar toda la librería'}" TextWrapping="Wrap"/>
             </CheckBox>
         </StackPanel>
 
@@ -100,33 +105,33 @@
                 <StackPanel>
                     <TextBlock x:Name="GuidedInstructionsText" TextWrapping="Wrap" Margin="0,0,0,6"/>
                     <WrapPanel HorizontalAlignment="Right">
-                        <Button x:Name="PickFacesButton" Content="Seleccionar caras" Margin="0,0,6,4"
+                        <Button x:Name="PickFacesButton" Content="{local:Loc En='Select faces', Es='Seleccionar caras'}" Margin="0,0,6,4"
                                 Click="PickFacesButton_Click"/>
-                        <Button x:Name="KeepFreeButton" Content="Conservar libre" Margin="0,0,6,4"
+                        <Button x:Name="KeepFreeButton" Content="{local:Loc En='Keep free', Es='Conservar libre'}" Margin="0,0,6,4"
                                 Click="KeepFreeButton_Click"/>
-                        <Button x:Name="CancelPendingButton" Content="Cancelar" Margin="0,0,0,4"
+                        <Button x:Name="CancelPendingButton" Content="{local:Loc En='Cancel', Es='Cancelar'}" Margin="0,0,0,4"
                                 Click="CancelPendingButton_Click"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>
             <TextBlock x:Name="SelectionInfo" TextWrapping="Wrap" Margin="0,0,0,6"/>
             <DockPanel Margin="0,0,0,6">
-                <TextBlock Text="Guardar como:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock Text="{local:Loc En='Save as:', Es='Guardar como:'}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBox x:Name="TargetNameBox" VerticalContentAlignment="Center" MinHeight="22"
-                         AutomationProperties.Name="Nombre del archivo de hardware"
-                         ToolTip="Nombre con el que se copia el archivo a la carpeta Hardware del ensamblaje. Por defecto, el de la librería."/>
+                         AutomationProperties.Name="{local:Loc En='Hardware file name', Es='Nombre del archivo de hardware'}"
+                         ToolTip="{local:Loc En='Name given to the copy of the file in the Hardware folder of the assembly. By default, the library name.', Es='Nombre con el que se copia el archivo a la carpeta Hardware del ensamblaje. Por defecto, el de la librería.'}"/>
             </DockPanel>
-            <Button x:Name="AcceptButton" Content="Aceptar" FontWeight="SemiBold"
+            <Button x:Name="AcceptButton" Content="{local:Loc En='Accept', Es='Aceptar'}" FontWeight="SemiBold"
                     Click="AcceptButton_Click" IsEnabled="False"
-                    ToolTip="Coloca el hardware elegido en cada agujero del grupo seleccionado. También con Intro o doble clic en el árbol."/>
-            <Button x:Name="ReplaceButton" Content="Reemplazar seleccionadas" Margin="0,6,0,0"
+                    ToolTip="{local:Loc En='Places the chosen hardware in every hole of the selected group. Also with Enter or a double-click in the tree.', Es='Coloca el hardware elegido en cada agujero del grupo seleccionado. También con Intro o doble clic en el árbol.'}"/>
+            <Button x:Name="ReplaceButton" Content="{local:Loc En='Replace selected', Es='Reemplazar seleccionadas'}" Margin="0,6,0,0"
                     Click="ReplaceButton_Click" IsEnabled="False"
-                    ToolTip="Cambia las piezas seleccionadas en Solid Edge por el hardware elegido, en la misma posición y con sus relaciones."/>
-            <Button x:Name="RenameButton" Content="Renombrar seleccionada" Margin="0,6,0,0"
+                    ToolTip="{local:Loc En='Replaces the parts selected in Solid Edge with the chosen hardware, in the same position and with their relationships.', Es='Cambia las piezas seleccionadas en Solid Edge por el hardware elegido, en la misma posición y con sus relaciones.'}"/>
+            <Button x:Name="RenameButton" Content="{local:Loc En='Rename selected', Es='Renombrar seleccionada'}" Margin="0,6,0,0"
                     Click="RenameButton_Click" IsEnabled="False"
-                    ToolTip="Da al hardware seleccionado en Solid Edge el nombre escrito en «Guardar como»: guarda una copia con ese nombre en la carpeta Hardware y el ensamblaje pasa a usarla, con las mismas relaciones. El archivo anterior se conserva."/>
+                    ToolTip="{local:Loc En='Gives the hardware selected in Solid Edge the name typed in “Save as”: saves a copy with that name in the Hardware folder and the assembly switches to it, with the same relationships. The previous file is kept.', Es='Da al hardware seleccionado en Solid Edge el nombre escrito en «Guardar como»: guarda una copia con ese nombre en la carpeta Hardware y el ensamblaje pasa a usarla, con las mismas relaciones. El archivo anterior se conserva.'}"/>
             <ProgressBar x:Name="BusyBar" Height="4" Margin="0,6,0,0" Visibility="Collapsed"
-                         AutomationProperties.Name="Trabajando"/>
+                         AutomationProperties.Name="{local:Loc En='Working', Es='Trabajando'}"/>
             <DockPanel Margin="0,6,0,0">
                 <TextBlock DockPanel.Dock="Left" x:Name="StatusIcon" Text="&#x26A0;" FontWeight="Bold"
                            Margin="0,0,5,0" Visibility="Collapsed" AutomationProperties.Name="Error"/>
@@ -136,8 +141,8 @@
 
         <!-- Árbol de librería -->
         <TreeView x:Name="LibraryTree" ItemsSource="{Binding}" MinHeight="80"
-                  AutomationProperties.Name="Librería de hardware"
-                  ToolTip="Arrastre un elemento a la ventana del ensamblaje para colocarlo con Solid Edge."
+                  AutomationProperties.Name="{local:Loc En='Hardware library', Es='Librería de hardware'}"
+                  ToolTip="{local:Loc En='Drag an item to the assembly window to place it with Solid Edge.', Es='Arrastre un elemento a la ventana del ensamblaje para colocarlo con Solid Edge.'}"
                   VirtualizingStackPanel.IsVirtualizing="True"
                   MouseDoubleClick="LibraryTree_MouseDoubleClick"
                   PreviewMouseLeftButtonDown="LibraryTree_PreviewMouseLeftButtonDown"

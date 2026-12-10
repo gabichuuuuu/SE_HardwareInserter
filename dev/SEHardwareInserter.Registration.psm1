@@ -268,8 +268,8 @@ function Register-SEHardwareInserterAddIn {
             Set-RegistryValues $writeRoot "$($expected.ClsidPath)\Implemented Categories\$($contract.SolidEdgeAddInCategory)" @{}
             Set-RegistryValues $writeRoot "$($expected.ClsidPath)\Environment Categories\$($contract.AssemblyEnvironmentCategory)" @{}
             Set-RegistryValues $writeRoot $expected.SolidEdgePath @{
-                'Description' = 'SE_HardwareInserter: inserción de tornillería y anchors desde librería local.'
-                'Summary' = 'Add-in para inserción automática de hardware en ensamblajes de Solid Edge.'
+                'Description' = 'SE_HardwareInserter: inserts fasteners and anchors from a local library.'
+                'Summary' = 'Add-in for automatic hardware insertion in Solid Edge assemblies.'
                 'Visible' = 1
             }
         }
@@ -394,8 +394,8 @@ function Test-SEHardwareInserterRegistration {
         Assert-RegistryKey $root "$($expected.ClsidPath)\Implemented Categories\$($contract.ManagedCategory)"
         Assert-RegistryKey $root "$($expected.ClsidPath)\Implemented Categories\$($contract.SolidEdgeAddInCategory)"
         Assert-RegistryKey $root "$($expected.ClsidPath)\Environment Categories\$($contract.AssemblyEnvironmentCategory)"
-        Assert-RegistryValue $root $expected.SolidEdgePath 'Description' 'SE_HardwareInserter: inserción de tornillería y anchors desde librería local.'
-        Assert-RegistryValue $root $expected.SolidEdgePath 'Summary' 'Add-in para inserción automática de hardware en ensamblajes de Solid Edge.'
+        Assert-RegistryValue $root $expected.SolidEdgePath 'Description' 'SE_HardwareInserter: inserts fasteners and anchors from a local library.'
+        Assert-RegistryValue $root $expected.SolidEdgePath 'Summary' 'Add-in for automatic hardware insertion in Solid Edge assemblies.'
         Assert-RegistryValue $root $expected.SolidEdgePath 'Visible' 1
     }
     finally {

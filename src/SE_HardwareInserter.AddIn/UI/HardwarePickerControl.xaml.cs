@@ -16,6 +16,7 @@ using SE_HardwareInserter.Core.Library;
 using SE_HardwareInserter.Core.Updates;
 using SE_HardwareInserter.SolidEdge;
 using SolidEdgeFramework;
+using static SE_HardwareInserter.Core.Localization.L10n;
 
 namespace SE_HardwareInserter.AddIn.UI
 {
@@ -117,11 +118,16 @@ namespace SE_HardwareInserter.AddIn.UI
             UpdateButton.IsEnabled = _updates.State == UpdateState.Available || _updates.State == UpdateState.Failed;
             UpdateMessage.Text = _updates.State switch
             {
-                UpdateState.Downloading => "Descargando y comprobando la versión " + version + "...",
-                UpdateState.Scheduled => "La versión " + version + " se instalará al cerrar Solid Edge.",
-                UpdateState.Failed => "No se pudo preparar la versión " + version + ": " + _updates.FailureMessage +
-                    " Puede descargarla desde «Novedades».",
-                _ => "Hay una versión nueva: " + version + ".",
+                UpdateState.Downloading => T(
+                    $"Downloading and checking version {version}...",
+                    $"Descargando y comprobando la versión {version}..."),
+                UpdateState.Scheduled => T(
+                    $"Version {version} will be installed when Solid Edge closes.",
+                    $"La versión {version} se instalará al cerrar Solid Edge."),
+                UpdateState.Failed => T(
+                    $"Version {version} could not be prepared: {_updates.FailureMessage} You can download it from “Release notes”.",
+                    $"No se pudo preparar la versión {version}: {_updates.FailureMessage} Puede descargarla desde «Novedades»."),
+                _ => T($"There is a new version: {version}.", $"Hay una versión nueva: {version}."),
             };
         }
 
@@ -143,7 +149,8 @@ namespace SE_HardwareInserter.AddIn.UI
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
             {
-                ErrorStatus = "No se pudo abrir el navegador: " + UpdateClient.ReleasePageUri(manifest);
+                ErrorStatus = T("The browser could not be opened: ", "No se pudo abrir el navegador: ") +
+                    UpdateClient.ReleasePageUri(manifest);
             }
         }
 
@@ -181,7 +188,9 @@ namespace SE_HardwareInserter.AddIn.UI
                 _awaitingLibrary = false;
                 if (!_busy && _pendingInsertion == null)
                 {
-                    Status = _library.Items.Count + " archivo(s) .par en la librería.";
+                    Status = T(
+                        $"{_library.Items.Count} .par file(s) in the library.",
+                        $"{_library.Items.Count} archivo(s) .par en la librería.");
                 }
             }
             UpdateUiState();
@@ -282,7 +291,9 @@ namespace SE_HardwareInserter.AddIn.UI
         {
             using (var dialog = new System.Windows.Forms.FolderBrowserDialog
             {
-                Description = "Seleccione la carpeta raíz de la librería de hardware (.par)",
+                Description = T(
+                    "Select the root folder of the hardware library (.par)",
+                    "Seleccione la carpeta raíz de la librería de hardware (.par)"),
                 ShowNewFolderButton = false,
             })
             {
@@ -294,7 +305,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
 
                 // El escaneo corre fuera del hilo de Solid Edge; el árbol cambia al terminar.
-                Status = "Leyendo la librería...";
+                Status = T("Reading the library...", "Leyendo la librería...");
                 _awaitingLibrary = true;
                 _library.ChangeRoot(dialog.SelectedPath);
             }
@@ -346,7 +357,7 @@ namespace SE_HardwareInserter.AddIn.UI
         {
             if (_busy || _pendingInsertion != null) return;
             ClearHoles();
-            Status = "Lista de agujeros vaciada.";
+            Status = T("Hole list cleared.", "Lista de agujeros vaciada.");
         }
 
         private void DetectButton_Click(object sender, RoutedEventArgs e)
@@ -367,14 +378,19 @@ namespace SE_HardwareInserter.AddIn.UI
                 _library.InvalidateDiameters();
                 StartLocate(byPart ? LocateTarget.Part : LocateTarget.Face, guidedFaces: false);
                 Status = byPart
-                    ? "Haga clic en las piezas con agujeros. Clic derecho o Intro para terminar."
-                    : "Haga clic en una cara de cada agujero; se toman los agujeros de su operación. " +
-                      "Clic derecho o Intro para terminar.";
+                    ? T(
+                        "Click the parts that have holes. Right-click or press Enter to finish.",
+                        "Haga clic en las piezas con agujeros. Clic derecho o Intro para terminar.")
+                    : T(
+                        "Click a face of each hole; the holes of its feature are taken. " +
+                        "Right-click or press Enter to finish.",
+                        "Haga clic en una cara de cada agujero; se toman los agujeros de su operación. " +
+                        "Clic derecho o Intro para terminar.");
             }
             catch (Exception ex)
             {
                 StopLocate();
-                ErrorStatus = "No se pudo iniciar la detección: " + ex.Message;
+                ErrorStatus = T("Detection could not be started: ", "No se pudo iniciar la detección: ") + ex.Message;
             }
         }
 
@@ -412,16 +428,20 @@ namespace SE_HardwareInserter.AddIn.UI
                 var wasGuided = _locatingGuidedFaces;
                 StopLocate();
                 Status = wasGuided
-                    ? "Selección de caras interrumpida. Pulse «Seleccionar caras» para continuar, o «Cancelar»."
+                    ? T(
+                        "Face selection interrupted. Click “Select faces” to continue, or “Cancel”.",
+                        "Selección de caras interrumpida. Pulse «Seleccionar caras» para continuar, o «Cancelar».")
                     : DescribeDetectionEnd();
             }));
         }
 
         private string DescribeDetectionEnd()
         {
-            if (_holes.Count == 0) return "Detección terminada sin agujeros.";
+            if (_holes.Count == 0) return T("Detection finished with no holes.", "Detección terminada sin agujeros.");
             var fit = DescribeFit();
-            return "Detección terminada: " + _holes.Count + " agujero(s). Elija el hardware y pulse «Aceptar»." +
+            return T(
+                    $"Detection finished: {_holes.Count} hole(s). Choose the hardware and click “Accept”.",
+                    $"Detección terminada: {_holes.Count} agujero(s). Elija el hardware y pulse «Aceptar».") +
                 (fit.Length > 0 ? " " + fit : string.Empty);
         }
 
@@ -439,15 +459,21 @@ namespace SE_HardwareInserter.AddIn.UI
 
                 var found = _solidEdgeHelper.DetectHoles(_solidEdgeApp, located, out var occupied);
                 var occupiedNote = occupied > 0
-                    ? " " + occupied + " agujero(s) omitido(s) porque ya tienen hardware."
+                    ? T(
+                        $" {occupied} hole(s) skipped because they already have hardware.",
+                        $" {occupied} agujero(s) omitido(s) porque ya tienen hardware.")
                     : string.Empty;
                 if (found.Count == 0)
                 {
                     Status = occupied > 0
-                        ? "Todos esos agujeros (" + occupied + ") ya tienen hardware colocado."
+                        ? T(
+                            $"All those holes ({occupied}) already have hardware placed.",
+                            $"Todos esos agujeros ({occupied}) ya tienen hardware colocado.")
                         : ScopePartRadio.IsChecked == true
-                            ? "Esa pieza no tiene agujeros cilíndricos."
-                            : "Esa operación no contiene agujeros. Haga clic en la pared del agujero o use «Pieza».";
+                            ? T("That part has no cylindrical holes.", "Esa pieza no tiene agujeros cilíndricos.")
+                            : T(
+                                "That feature contains no holes. Click the wall of the hole or use “Part”.",
+                                "Esa operación no contiene agujeros. Haga clic en la pared del agujero o use «Pieza».");
                     return;
                 }
 
@@ -479,14 +505,14 @@ namespace SE_HardwareInserter.AddIn.UI
                 UpdateUiState();
                 var fit = DescribeFit();
                 Status = (added == 0
-                        ? "Esos agujeros ya estaban en la lista."
-                        : added + " agujero(s) añadido(s).") +
+                        ? T("Those holes were already in the list.", "Esos agujeros ya estaban en la lista.")
+                        : T($"{added} hole(s) added.", $"{added} agujero(s) añadido(s).")) +
                     occupiedNote +
                     (fit.Length > 0 ? " " + fit : string.Empty);
             }
             catch (Exception ex)
             {
-                ErrorStatus = "No se detectaron agujeros: " + ex.Message;
+                ErrorStatus = T("No holes were detected: ", "No se detectaron agujeros: ") + ex.Message;
             }
         }
 
@@ -567,14 +593,22 @@ namespace SE_HardwareInserter.AddIn.UI
         private string DescribeFit()
         {
             if (!(HoleGroupsList.SelectedItem is HoleGroupItem group)) return string.Empty;
-            if (_library.IsReadingDiameters) return "Leyendo el diámetro del hardware de la librería...";
+            if (_library.IsReadingDiameters)
+            {
+                return T(
+                    "Reading the diameter of the library hardware...",
+                    "Leyendo el diámetro del hardware de la librería...");
+            }
 
-            var text = _fittingCount + " elemento(s) de la librería encajan en Ø" +
-                group.DiameterMm.ToString("0.##") + ".";
+            var diameter = group.DiameterMm.ToString("0.##");
+            var text = T(
+                $"{_fittingCount} library item(s) fit Ø{diameter}.",
+                $"{_fittingCount} elemento(s) de la librería encajan en Ø{diameter}.");
             if (_unknownDiameterCount > 0)
             {
-                text += " " + _unknownDiameterCount +
-                    " no declaran su diámetro (marque «Mostrar toda la librería» para verlos).";
+                text += T(
+                    $" {_unknownDiameterCount} do not declare their diameter (check “Show the whole library” to see them).",
+                    $" {_unknownDiameterCount} no declaran su diámetro (marque «Mostrar toda la librería» para verlos).");
             }
             return text;
         }
@@ -653,7 +687,7 @@ namespace SE_HardwareInserter.AddIn.UI
             catch (Exception ex)
             {
                 LogError(operationId, "drag", "Falló la preparación del arrastre.", ex, assemblyFullName, "unavailable");
-                ErrorStatus = "No se pudo preparar el arrastre: " + ex.Message;
+                ErrorStatus = T("The drag could not be prepared: ", "No se pudo preparar el arrastre: ") + ex.Message;
                 return;
             }
             finally
@@ -666,25 +700,31 @@ namespace SE_HardwareInserter.AddIn.UI
             var fileName = System.IO.Path.GetFileName(localCopy.LocalPath);
             if (System.Windows.Input.Mouse.LeftButton != MouseButtonState.Pressed)
             {
-                Status = fileName + " está listo en Hardware. Vuelva a arrastrarlo hasta la ventana del ensamblaje.";
+                Status = T(
+                    $"{fileName} is ready in Hardware. Drag it again to the assembly window.",
+                    $"{fileName} está listo en Hardware. Vuelva a arrastrarlo hasta la ventana del ensamblaje.");
                 return;
             }
 
             _dragging = true;
             try
             {
-                Status = "Suelte " + fileName + " en la ventana del ensamblaje.";
+                Status = T(
+                    $"Drop {fileName} on the assembly window.",
+                    $"Suelte {fileName} en la ventana del ensamblaje.");
                 var data = new DataObject(DataFormats.FileDrop, new[] { localCopy.LocalPath });
                 var effect = DragDrop.DoDragDrop(LibraryTree, data, DragDropEffects.Copy | DragDropEffects.Link);
                 LogInfo(operationId, "drag", "Arrastre terminado con efecto " + effect + ".", assemblyFullName, localCopy.Sha256);
                 Status = effect == DragDropEffects.None
-                    ? "Arrastre cancelado; no se insertó nada."
-                    : "Solid Edge recibió " + fileName + ". Termine la colocación en Solid Edge.";
+                    ? T("Drag canceled; nothing was inserted.", "Arrastre cancelado; no se insertó nada.")
+                    : T(
+                        $"Solid Edge received {fileName}. Finish the placement in Solid Edge.",
+                        $"Solid Edge recibió {fileName}. Termine la colocación en Solid Edge.");
             }
             catch (Exception ex)
             {
                 LogError(operationId, "drag", "Falló el arrastre.", ex, assemblyFullName, localCopy.Sha256);
-                ErrorStatus = "Error al arrastrar: " + ex.Message;
+                ErrorStatus = T("Drag error: ", "Error al arrastrar: ") + ex.Message;
             }
             finally
             {
@@ -718,7 +758,9 @@ namespace SE_HardwareInserter.AddIn.UI
             var group = HoleGroupsList.SelectedItem as HoleGroupItem;
             if (item == null || group == null)
             {
-                Status = "Detecte agujeros y elija un elemento de la librería.";
+                Status = T(
+                    "Detect holes and choose a library item.",
+                    "Detecte agujeros y elija un elemento de la librería.");
                 return;
             }
 
@@ -748,13 +790,15 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 LogError(operationId, "insert", "Falló la colocación de hardware.", ex, assemblyFullName, "unavailable");
                 AbortBatch();
-                HandlePendingInsertionFailure(ex, "Error al colocar", assemblyFullName, "unavailable");
+                HandlePendingInsertionFailure(ex, PlacementErrorPrefix, assemblyFullName, "unavailable");
             }
             finally
             {
                 SetBusy(false);
             }
         }
+
+        private static string PlacementErrorPrefix => T("Placement error", "Error al colocar");
 
         /// <summary>
         /// Copia el hardware junto al ensamblaje fuera del hilo de Solid Edge. Devuelve null si la
@@ -765,7 +809,9 @@ namespace SE_HardwareInserter.AddIn.UI
             string operationId,
             AssemblyIdentity identity)
         {
-            Status = "Copiando y verificando el archivo de hardware...";
+            Status = T(
+                "Copying and verifying the hardware file...",
+                "Copiando y verificando el archivo de hardware...");
             LogInfo(operationId, "copy", "Comienza la copia local de hardware.", identity.FullName, "unavailable");
             var assemblyDirectory = identity.Directory;
             var targetName = GetTargetFileName(item);
@@ -788,8 +834,9 @@ namespace SE_HardwareInserter.AddIn.UI
             if (!string.Equals(current.Directory, identity.Directory, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(current.FullName, identity.FullName, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException(
-                    "El ensamblaje activo cambió durante la copia. No se insertó ningún elemento; vuelva a intentarlo en el ensamblaje actual.");
+                throw new InvalidOperationException(T(
+                    "The active assembly changed during the copy. Nothing was inserted; try again in the current assembly.",
+                    "El ensamblaje activo cambió durante la copia. No se insertó ningún elemento; vuelva a intentarlo en el ensamblaje actual."));
             }
             return localCopy;
         }
@@ -858,7 +905,7 @@ namespace SE_HardwareInserter.AddIn.UI
                     if (_pendingInsertion != null && rollback != null && !rollback.CleanupComplete)
                     {
                         AbortBatch();
-                        HandlePendingInsertionFailure(ex, "Error al colocar", batch.AssemblyFullName, batch.Sha256);
+                        HandlePendingInsertionFailure(ex, PlacementErrorPrefix, batch.AssemblyFullName, batch.Sha256);
                         return;
                     }
 
@@ -889,14 +936,20 @@ namespace SE_HardwareInserter.AddIn.UI
             _batch = null;
             if (batch == null) return;
 
-            var text = "Colocados " + batch.Placed + " de " + batch.Total + ": " + batch.Item.Filename + ".";
+            var text = T(
+                $"Placed {batch.Placed} of {batch.Total}: {batch.Item.Filename}.",
+                $"Colocados {batch.Placed} de {batch.Total}: {batch.Item.Filename}.");
             if (batch.WithoutSupport > 0)
             {
-                text += " " + batch.WithoutSupport + " sin cara plana de apoyo (no se colocan).";
+                text += T(
+                    $" {batch.WithoutSupport} without a flat support face (not placed).",
+                    $" {batch.WithoutSupport} sin cara plana de apoyo (no se colocan).");
             }
             if (batch.Failures.Count > 0)
             {
-                text += " " + batch.Failures.Count + " con error: " + batch.Failures[0];
+                text += T(
+                    $" {batch.Failures.Count} failed: {batch.Failures[0]}",
+                    $" {batch.Failures.Count} con error: {batch.Failures[0]}");
             }
             batch.Dispose();
             _guidedPicker?.Dispose();
@@ -921,24 +974,37 @@ namespace SE_HardwareInserter.AddIn.UI
             _guidedPicker?.Dispose();
             _guidedPicker = new GuidedFacePicker();
             var reason = resolution == AutomaticResolution.Ambiguous
-                ? "La geometría de este hardware es ambigua."
-                : "No se reconocieron el vástago y el asiento de este hardware.";
+                ? T("The geometry of this hardware is ambiguous.", "La geometría de este hardware es ambigua.")
+                : T(
+                    "The shank and the seat of this hardware were not recognized.",
+                    "No se reconocieron el vástago y el asiento de este hardware.");
             GuidedInstructionsText.Text =
                 reason + (string.IsNullOrWhiteSpace(details) ? string.Empty : " " + details) +
-                " Haga clic en Solid Edge sobre la cara cilíndrica del vástago y después sobre la cara " +
-                "plana de asiento de la pieza recién insertada. Se usarán las mismas caras en el resto de agujeros.";
+                T(
+                    " In Solid Edge, click the cylindrical face of the shank and then the flat seat face " +
+                    "of the part just inserted. The same faces will be used for the remaining holes.",
+                    " Haga clic en Solid Edge sobre la cara cilíndrica del vástago y después sobre la cara " +
+                    "plana de asiento de la pieza recién insertada. Se usarán las mismas caras en el resto de agujeros.");
             try
             {
                 StartLocate(LocateTarget.Face, guidedFaces: true);
-                Status = "Esperando la cara cilíndrica del vástago...";
+                Status = WaitingForShankText;
             }
             catch (Exception ex)
             {
                 StopLocate();
-                ErrorStatus = "No se pudo activar la selección de caras: " + ex.Message +
-                    " Pulse «Seleccionar caras» para reintentar.";
+                ErrorStatus = FaceSelectionFailedPrefix + ex.Message +
+                    T(" Click “Select faces” to retry.", " Pulse «Seleccionar caras» para reintentar.");
             }
         }
+
+        private static string WaitingForShankText => T(
+            "Waiting for the cylindrical face of the shank...",
+            "Esperando la cara cilíndrica del vástago...");
+
+        private static string FaceSelectionFailedPrefix => T(
+            "Face selection could not be started: ",
+            "No se pudo activar la selección de caras: ");
 
         private void OnGuidedFaceLocated(object located)
         {
@@ -960,7 +1026,9 @@ namespace SE_HardwareInserter.AddIn.UI
 
             if (faces == null)
             {
-                Status = "Vástago seleccionado. Ahora haga clic en la cara plana de asiento.";
+                Status = T(
+                    "Shank selected. Now click the flat seat face.",
+                    "Vástago seleccionado. Ahora haga clic en la cara plana de asiento.");
                 return;
             }
 
@@ -997,7 +1065,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 AbortBatch();
                 HandlePendingInsertionFailure(
                     ex,
-                    "No se pudieron aplicar las restricciones",
+                    T("The relationships could not be applied", "No se pudieron aplicar las restricciones"),
                     batch.AssemblyFullName,
                     batch.Sha256);
             }
@@ -1016,12 +1084,12 @@ namespace SE_HardwareInserter.AddIn.UI
             try
             {
                 StartLocate(LocateTarget.Face, guidedFaces: true);
-                Status = "Esperando la cara cilíndrica del vástago...";
+                Status = WaitingForShankText;
             }
             catch (Exception ex)
             {
                 StopLocate();
-                ErrorStatus = "No se pudo activar la selección de caras: " + ex.Message;
+                ErrorStatus = FaceSelectionFailedPrefix + ex.Message;
             }
         }
 
@@ -1044,7 +1112,7 @@ namespace SE_HardwareInserter.AddIn.UI
             var item = GetSelectedLibraryItem();
             if (item == null)
             {
-                Status = "Elija en el árbol el hardware nuevo.";
+                Status = T("Choose the new hardware in the tree.", "Elija en el árbol el hardware nuevo.");
                 return;
             }
 
@@ -1064,32 +1132,53 @@ namespace SE_HardwareInserter.AddIn.UI
                 var newName = System.IO.Path.GetFileName(localCopy.LocalPath);
                 if (result.Replaced == 0 && result.Failed == 0)
                 {
-                    ErrorStatus = "Seleccione en Solid Edge las piezas que quiere reemplazar (piezas directas del ensamblaje).";
+                    ErrorStatus = T(
+                        "In Solid Edge, select the parts to replace (parts placed directly in the assembly).",
+                        "Seleccione en Solid Edge las piezas que quiere reemplazar (piezas directas del ensamblaje).");
                 }
                 else if (result.Failed > 0 || result.UnsolvedRelations > 0 || result.LostRelations > 0)
                 {
-                    var text = "Reemplazadas " + result.Replaced + " por " + newName + ".";
-                    if (result.Failed > 0) text += " Solid Edge rechazó " + result.Failed + ".";
-                    if (result.LostRelations > 0) text += " Se perdieron " + result.LostRelations + " relación(es).";
-                    if (result.UnsolvedRelations > 0) text += " " + result.UnsolvedRelations + " relación(es) sin resolver.";
-                    ErrorStatus = text + " Revíselas en el PathFinder.";
+                    var text = T(
+                        $"Replaced {result.Replaced} with {newName}.",
+                        $"Reemplazadas {result.Replaced} por {newName}.");
+                    if (result.Failed > 0)
+                    {
+                        text += T($" Solid Edge rejected {result.Failed}.", $" Solid Edge rechazó {result.Failed}.");
+                    }
+                    if (result.LostRelations > 0) text += LostRelationsText(result.LostRelations);
+                    if (result.UnsolvedRelations > 0) text += UnsolvedRelationsText(result.UnsolvedRelations);
+                    ErrorStatus = text + T(" Check them in PathFinder.", " Revíselas en el PathFinder.");
                 }
                 else
                 {
-                    Status = "Reemplazadas " + result.Replaced + " pieza(s) por " + newName + "; relaciones resueltas." +
-                        (result.Skipped > 0 ? " Se ignoraron " + result.Skipped + " elemento(s) que no son piezas directas." : string.Empty);
+                    Status = T(
+                            $"Replaced {result.Replaced} part(s) with {newName}; relationships solved.",
+                            $"Reemplazadas {result.Replaced} pieza(s) por {newName}; relaciones resueltas.") +
+                        (result.Skipped > 0
+                            ? T(
+                                $" {result.Skipped} item(s) that are not direct parts were ignored.",
+                                $" Se ignoraron {result.Skipped} elemento(s) que no son piezas directas.")
+                            : string.Empty);
                 }
             }
             catch (Exception ex)
             {
                 LogError(operationId, "replace", "Falló el reemplazo de hardware.", ex, assemblyFullName, "unavailable");
-                ErrorStatus = "Error al reemplazar: " + ex.Message;
+                ErrorStatus = T("Replace error: ", "Error al reemplazar: ") + ex.Message;
             }
             finally
             {
                 SetBusy(false);
             }
         }
+
+        private static string LostRelationsText(int count) => T(
+            $" {count} relationship(s) were lost.",
+            $" Se perdieron {count} relación(es).");
+
+        private static string UnsolvedRelationsText(int count) => T(
+            $" {count} relationship(s) unsolved.",
+            $" {count} relación(es) sin resolver.");
 
         private void RenameButton_Click(object sender, RoutedEventArgs e)
         {
@@ -1098,7 +1187,9 @@ namespace SE_HardwareInserter.AddIn.UI
             var requested = TargetNameBox.Text?.Trim() ?? string.Empty;
             if (requested.Length == 0)
             {
-                ErrorStatus = "Escriba el nombre nuevo en «Guardar como» y seleccione en Solid Edge la pieza que quiere renombrar.";
+                ErrorStatus = T(
+                    "Type the new name in “Save as” and select in Solid Edge the part to rename.",
+                    "Escriba el nombre nuevo en «Guardar como» y seleccione en Solid Edge la pieza que quiere renombrar.");
                 return;
             }
 
@@ -1110,22 +1201,32 @@ namespace SE_HardwareInserter.AddIn.UI
                 var result = OccurrenceRename.RenameSelected(_solidEdgeApp, requested, _logger, operationId);
                 if (result.Renamed == 0)
                 {
-                    ErrorStatus = "Seleccione en Solid Edge la pieza de hardware que quiere renombrar (pieza directa del ensamblaje).";
+                    ErrorStatus = T(
+                        "In Solid Edge, select the hardware part to rename (a part placed directly in the assembly).",
+                        "Seleccione en Solid Edge la pieza de hardware que quiere renombrar (pieza directa del ensamblaje).");
                     return;
                 }
 
-                var text = result.OldFileName + " ahora es " + result.NewFileName + " en " + result.Renamed + " pieza(s).";
+                var text = T(
+                    $"{result.OldFileName} is now {result.NewFileName} in {result.Renamed} part(s).",
+                    $"{result.OldFileName} ahora es {result.NewFileName} en {result.Renamed} pieza(s).");
                 if (result.LostRelations > 0 || result.UnsolvedRelations > 0 || result.StillOld > 0)
                 {
-                    if (result.LostRelations > 0) text += " Se perdieron " + result.LostRelations + " relación(es).";
-                    if (result.UnsolvedRelations > 0) text += " " + result.UnsolvedRelations + " relación(es) sin resolver.";
-                    if (result.StillOld > 0) text += " " + result.StillOld + " pieza(s) siguen con el nombre anterior.";
-                    ErrorStatus = text + " Revíselo en el PathFinder.";
+                    if (result.LostRelations > 0) text += LostRelationsText(result.LostRelations);
+                    if (result.UnsolvedRelations > 0) text += UnsolvedRelationsText(result.UnsolvedRelations);
+                    if (result.StillOld > 0)
+                    {
+                        text += T(
+                            $" {result.StillOld} part(s) still have the previous name.",
+                            $" {result.StillOld} pieza(s) siguen con el nombre anterior.");
+                    }
+                    ErrorStatus = text + T(" Check it in PathFinder.", " Revíselo en el PathFinder.");
                 }
                 else
                 {
-                    Status = text + " Relaciones resueltas. Guarde el ensamblaje; " + result.OldFileName +
-                        " sigue en Hardware por si lo usa otro ensamblaje.";
+                    Status = text + T(
+                        $" Relationships solved. Save the assembly; {result.OldFileName} stays in Hardware in case another assembly uses it.",
+                        $" Relaciones resueltas. Guarde el ensamblaje; {result.OldFileName} sigue en Hardware por si lo usa otro ensamblaje.");
                 }
             }
             catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is InvalidOperationException)
@@ -1137,7 +1238,7 @@ namespace SE_HardwareInserter.AddIn.UI
             catch (Exception ex)
             {
                 LogError(operationId, "rename", "Falló el renombrado de hardware.", ex, "unavailable", "unavailable");
-                ErrorStatus = "Error al renombrar: " + ex.Message;
+                ErrorStatus = T("Rename error: ", "Error al renombrar: ") + ex.Message;
             }
             finally
             {
@@ -1157,14 +1258,16 @@ namespace SE_HardwareInserter.AddIn.UI
                 pendingInsertion.CommitFree();
                 CompletePendingInsertion();
                 AbortBatch();
-                Status = "Pieza conservada sin restricciones; el resto de agujeros sigue en la lista.";
+                Status = T(
+                    "Part kept without relationships; the remaining holes stay in the list.",
+                    "Pieza conservada sin restricciones; el resto de agujeros sigue en la lista.");
             }
             catch (Exception ex)
             {
                 AbortBatch();
                 HandlePendingInsertionFailure(
                     ex,
-                    "No se pudo conservar la inserción libre",
+                    T("The free insertion could not be kept", "No se pudo conservar la inserción libre"),
                     pendingInsertion.AssemblyFullName,
                     "unavailable");
             }
@@ -1188,16 +1291,20 @@ namespace SE_HardwareInserter.AddIn.UI
                 {
                     DisposePendingInsertion();
                     AbortBatch();
-                    Status = "Colocación cancelada; la pieza provisional se eliminó.";
+                    Status = T(
+                        "Placement canceled; the temporary part was removed.",
+                        "Colocación cancelada; la pieza provisional se eliminó.");
                 }
             }
             catch (Exception ex)
             {
                 _pendingCleanupOnly = true;
                 AbortBatch();
-                GuidedInstructionsText.Text =
-                    "La occurrence provisional no pudo eliminarse. Pulse 'Cancelar' para reintentar " +
-                    "o elimínela manualmente en Solid Edge antes de cerrar.";
+                GuidedInstructionsText.Text = T(
+                    "The temporary occurrence could not be removed. Click “Cancel” to retry " +
+                    "or delete it by hand in Solid Edge before closing.",
+                    "La occurrence provisional no pudo eliminarse. Pulse «Cancelar» para reintentar " +
+                    "o elimínela manualmente en Solid Edge antes de cerrar.");
                 LogError(
                     pendingInsertion.OperationId,
                     "rollback-incomplete",
@@ -1205,7 +1312,11 @@ namespace SE_HardwareInserter.AddIn.UI
                     ex,
                     pendingInsertion.AssemblyFullName,
                     "unavailable");
-                ErrorStatus = FormatInsertionError("No se pudo cancelar completamente la inserción", ex);
+                ErrorStatus = FormatInsertionError(
+                    T(
+                        "The insertion could not be fully canceled",
+                        "No se pudo cancelar completamente la inserción"),
+                    ex);
             }
             finally
             {
@@ -1255,9 +1366,11 @@ namespace SE_HardwareInserter.AddIn.UI
             if (pendingInsertion != null && rollback != null && !rollback.CleanupComplete)
             {
                 _pendingCleanupOnly = true;
-                GuidedInstructionsText.Text =
-                    "La occurrence provisional sigue en el ensamblaje. Pulse 'Cancelar' para reintentar " +
-                    "la limpieza o elimínela manualmente en Solid Edge.";
+                GuidedInstructionsText.Text = T(
+                    "The temporary occurrence is still in the assembly. Click “Cancel” to retry " +
+                    "the cleanup or delete it by hand in Solid Edge.",
+                    "La occurrence provisional sigue en el ensamblaje. Pulse «Cancelar» para reintentar " +
+                    "la limpieza o elimínela manualmente en Solid Edge.");
                 LogError(
                     pendingInsertion.OperationId,
                     "cleanup-incomplete",
@@ -1265,8 +1378,9 @@ namespace SE_HardwareInserter.AddIn.UI
                     exception,
                     assemblyFullName,
                     sha256);
-                ErrorStatus = FormatInsertionError(messagePrefix, exception) +
-                    " La sesión permanece disponible para reintentar con 'Cancelar'.";
+                ErrorStatus = FormatInsertionError(messagePrefix, exception) + T(
+                    " The session stays available to retry with “Cancel”.",
+                    " La sesión permanece disponible para reintentar con «Cancelar».");
                 return;
             }
 
@@ -1307,7 +1421,9 @@ namespace SE_HardwareInserter.AddIn.UI
             ShowAllCheckBox.IsEnabled = normalControlsEnabled;
             LibraryTree.IsEnabled = normalControlsEnabled;
             DetectButton.IsEnabled = normalControlsEnabled;
-            DetectButton.Content = detecting ? "Terminar detección" : "Detectar agujeros";
+            DetectButton.Content = detecting
+                ? T("Finish detection", "Terminar detección")
+                : T("Detect holes", "Detectar agujeros");
             ScopeFeatureRadio.IsEnabled = normalControlsEnabled && !detecting;
             ScopePartRadio.IsEnabled = normalControlsEnabled && !detecting;
             HoleGroupsList.IsEnabled = normalControlsEnabled;
@@ -1323,11 +1439,15 @@ namespace SE_HardwareInserter.AddIn.UI
 
             if (group == null)
             {
-                SelectionInfo.Text = "Detecte agujeros para colocar con restricciones.";
+                SelectionInfo.Text = T(
+                    "Detect holes to place with relationships.",
+                    "Detecte agujeros para colocar con restricciones.");
             }
             else if (item == null)
             {
-                SelectionInfo.Text = "Elija en el árbol qué colocar en " + group.ShortLabel + ".";
+                SelectionInfo.Text = T(
+                    $"Choose in the tree what to place in {group.ShortLabel}.",
+                    $"Elija en el árbol qué colocar en {group.ShortLabel}.");
             }
             else
             {
@@ -1350,13 +1470,15 @@ namespace SE_HardwareInserter.AddIn.UI
             if (exception is InsertionOperationException operationException)
             {
                 var originalMessage = operationException.InnerException?.Message ?? operationException.Message;
-                return prefix + ": " + originalMessage +
-                    " La limpieza quedó incompleta; revise y elimine cualquier elemento provisional del ensamblaje.";
+                return prefix + ": " + originalMessage + T(
+                    " The cleanup was left incomplete; check the assembly and delete any temporary item.",
+                    " La limpieza quedó incompleta; revise y elimine cualquier elemento provisional del ensamblaje.");
             }
             if (exception is InsertionRollbackException)
             {
-                return prefix + ": " + exception.Message +
-                    " Revise y elimine cualquier elemento provisional que permanezca en el ensamblaje.";
+                return prefix + ": " + exception.Message + T(
+                    " Check the assembly and delete any temporary item that remains.",
+                    " Revise y elimine cualquier elemento provisional que permanezca en el ensamblaje.");
             }
             return prefix + ": " + exception.Message;
         }
@@ -1479,7 +1601,9 @@ namespace SE_HardwareInserter.AddIn.UI
                 AbortBatch();
                 DisposePendingInsertion();
                 ClearHoles();
-                Status = "Se cerró el ensamblaje de la detección; vuelva a detectar los agujeros.";
+                Status = T(
+                    "The assembly of the detection was closed; detect the holes again.",
+                    "Se cerró el ensamblaje de la detección; vuelva a detectar los agujeros.");
                 UpdateUiState();
             }
             catch (Exception ex)
@@ -1587,15 +1711,24 @@ namespace SE_HardwareInserter.AddIn.UI
             var culture = System.Globalization.CultureInfo.CurrentCulture;
             ShortLabel = string.Format(
                 culture,
-                "{0} agujero(s) Ø{1:0.##}",
+                T("{0} hole(s) Ø{1:0.##}", "{0} agujero(s) Ø{1:0.##}"),
                 ConstrainableCount,
                 diameterMm);
             var details = new List<string>();
             var counterbored = holes.Count(hole => hole.HasCounterbore);
-            if (counterbored > 0) details.Add(counterbored + " con refrentado");
+            if (counterbored > 0) details.Add(T($"{counterbored} counterbored", $"{counterbored} con refrentado"));
             var withoutSupport = holes.Count - ConstrainableCount;
-            if (withoutSupport > 0) details.Add(withoutSupport + " sin cara plana de apoyo");
-            Label = string.Format(culture, "Ø{0:0.##} mm — {1} agujero(s)", diameterMm, holes.Count)
+            if (withoutSupport > 0)
+            {
+                details.Add(T(
+                    $"{withoutSupport} without a flat support face",
+                    $"{withoutSupport} sin cara plana de apoyo"));
+            }
+            Label = string.Format(
+                    culture,
+                    T("Ø{0:0.##} mm — {1} hole(s)", "Ø{0:0.##} mm — {1} agujero(s)"),
+                    diameterMm,
+                    holes.Count)
                 + (details.Count > 0 ? " (" + string.Join(", ", details) + ")" : string.Empty);
         }
 
@@ -1726,9 +1859,14 @@ namespace SE_HardwareInserter.AddIn.UI
                 : item.Filename;
             AccessibleName = item.Filename
                 + (diameterMm.HasValue
-                    ? string.Format(culture, ", diámetro {0:0.##} mm", diameterMm.Value)
+                    ? string.Format(
+                        culture,
+                        T(", diameter {0:0.##} mm", ", diámetro {0:0.##} mm"),
+                        diameterMm.Value)
                     : string.Empty)
-                + (isDimmed ? ", no encaja en el agujero seleccionado" : string.Empty);
+                + (isDimmed
+                    ? T(", does not fit the selected hole", ", no encaja en el agujero seleccionado")
+                    : string.Empty);
         }
         public LibraryItem Item { get; }
 

@@ -40,7 +40,7 @@ namespace SE_HardwareInserter.Core.Tests
         {
             Action action = () => HardwareRename.PlanTarget(_assemblyDirectory, _current, requested);
 
-            action.Should().Throw<InvalidOperationException>().WithMessage("*ya se llama*");
+            action.Should().Throw<InvalidOperationException>().WithMessage("*already named*");
             File.ReadAllText(_current).Should().Be("pieza");
         }
 
@@ -64,7 +64,7 @@ namespace SE_HardwareInserter.Core.Tests
 
             Action action = () => HardwareRename.PlanTarget(_assemblyDirectory, outside, "Placa nueva");
 
-            action.Should().Throw<InvalidOperationException>().WithMessage("*carpeta Hardware*");
+            action.Should().Throw<InvalidOperationException>().WithMessage("*Hardware folder*");
         }
 
         [Fact]
@@ -92,7 +92,7 @@ namespace SE_HardwareInserter.Core.Tests
         {
             Action action = () => HardwareRename.PlanTarget(string.Empty, _current, "Nuevo");
 
-            action.Should().Throw<InvalidOperationException>().WithMessage("*Guarde*");
+            action.Should().Throw<InvalidOperationException>().WithMessage("*Save the assembly*");
         }
     }
 }

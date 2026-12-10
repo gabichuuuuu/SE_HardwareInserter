@@ -32,8 +32,8 @@
     "InprocServer32.RuntimeVersion": "v4.0.30319",
     "InprocServer32.CodeBase": "${CODEBASE_URI}",
     "Clsid.AutoConnect": 1,
-    "SolidEdge.Description": "SE_HardwareInserter: inserción de tornillería y anchors desde librería local.",
-    "SolidEdge.Summary": "Add-in para inserción automática de hardware en ensamblajes de Solid Edge.",
+    "SolidEdge.Description": "SE_HardwareInserter: inserts fasteners and anchors from a local library.",
+    "SolidEdge.Summary": "Add-in for automatic hardware insertion in Solid Edge assemblies.",
     "SolidEdge.Visible": 1
   }
 }

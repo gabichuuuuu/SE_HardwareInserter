@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using SE_HardwareInserter.Core.Diagnostics;
 using SE_HardwareInserter.Core.Geometry;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeAssembly;
 using SolidEdgeFramework;
 using SolidEdgeGeometry;
@@ -37,7 +38,9 @@ namespace SE_HardwareInserter.SolidEdge
     public sealed class InsertionRollbackException : Exception
     {
         internal InsertionRollbackException(RollbackResult result)
-            : base($"La occurrence provisional no pudo eliminarse ({result.Diagnostics.Count} diagnóstico(s) de limpieza).")
+            : base(L10n.T(
+                $"The temporary occurrence could not be removed ({result.Diagnostics.Count} cleanup diagnostic(s)).",
+                $"La occurrence provisional no pudo eliminarse ({result.Diagnostics.Count} diagnóstico(s) de limpieza)."))
         {
             Result = result;
         }
@@ -50,7 +53,9 @@ namespace SE_HardwareInserter.SolidEdge
     {
         internal InsertionOperationException(Exception operationFailure, RollbackResult rollback)
             : base(
-                $"La operación de inserción falló y la limpieza quedó incompleta ({rollback.Failures.Count} fallo(s)).",
+                L10n.T(
+                    $"The insertion failed and the cleanup was left incomplete ({rollback.Failures.Count} failure(s)).",
+                    $"La operación de inserción falló y la limpieza quedó incompleta ({rollback.Failures.Count} fallo(s))."),
                 operationFailure)
         {
             Rollback = rollback;
@@ -253,7 +258,9 @@ namespace SE_HardwareInserter.SolidEdge
         public RollbackResult Rollback()
         {
             if (_disposed) throw new ObjectDisposedException(nameof(InsertionSession));
-            if (_committed) throw new InvalidOperationException("Una inserción confirmada no puede revertirse desde esta sesión.");
+            if (_committed) throw new InvalidOperationException(L10n.T(
+                "A committed insertion cannot be rolled back from this session.",
+                "Una inserción confirmada no puede revertirse desde esta sesión."));
             LogInfo("rollback", "Comienza el rollback explícito.");
             _failed = true;
             var result = RollbackInternal();
@@ -292,8 +299,12 @@ namespace SE_HardwareInserter.SolidEdge
         private void EnsureReady()
         {
             if (_disposed) throw new ObjectDisposedException(nameof(InsertionSession));
-            if (_committed) throw new InvalidOperationException("La inserción ya fue confirmada.");
-            if (_failed) throw new InvalidOperationException("La inserción falló y ya se intentó revertir.");
+            if (_committed) throw new InvalidOperationException(L10n.T(
+                "The insertion was already committed.",
+                "La inserción ya fue confirmada."));
+            if (_failed) throw new InvalidOperationException(L10n.T(
+                "The insertion failed and a rollback was already attempted.",
+                "La inserción falló y ya se intentó revertir."));
         }
 
         private void ValidateHole(CapturedHoleGeometry hole)
@@ -302,12 +313,16 @@ namespace SE_HardwareInserter.SolidEdge
             if (!ComInterop.HasSameIdentity(hole.AssemblyDocumentIdentity, Assembly))
             {
                 throw new InvalidOperationException(
-                    "La geometría capturada pertenece a otro ensamblaje. Vuelva a capturar el agujero.");
+                    L10n.T(
+                        "The captured geometry belongs to another assembly. Capture the hole again.",
+                        "La geometría capturada pertenece a otro ensamblaje. Vuelva a capturar el agujero."));
             }
             if (!string.Equals(hole.AssemblyFullName, _assemblyFullName, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
-                    "La identidad de ruta del ensamblaje cambió desde la captura. Vuelva a capturar el agujero.");
+                    L10n.T(
+                        "The path of the assembly changed since the capture. Capture the hole again.",
+                        "La identidad de ruta del ensamblaje cambió desde la captura. Vuelva a capturar el agujero."));
             }
         }
 
@@ -323,7 +338,9 @@ namespace SE_HardwareInserter.SolidEdge
                 if (!ComInterop.HasSameIdentity(topOccurrence, Occurrence))
                 {
                     throw new InvalidOperationException(
-                        "La cara seleccionada no pertenece al hardware recién insertado.");
+                        L10n.T(
+                            "The selected face does not belong to the hardware just inserted.",
+                            "La cara seleccionada no pertenece al hardware recién insertado."));
                 }
             }
             finally
@@ -340,7 +357,9 @@ namespace SE_HardwareInserter.SolidEdge
                 created = Assembly.CreateReference(Occurrence, face);
                 if (!(created is Reference reference))
                 {
-                    throw new InvalidOperationException("Solid Edge no devolvió una Reference de ensamblaje válida.");
+                    throw new InvalidOperationException(L10n.T(
+                        "Solid Edge did not return a valid assembly Reference.",
+                        "Solid Edge no devolvió una Reference de ensamblaje válida."));
                 }
                 created = null;
                 return reference;
@@ -378,10 +397,14 @@ namespace SE_HardwareInserter.SolidEdge
 
             if (_screwSupportReference == null || screwSupportPoint == null)
             {
-                throw new InvalidOperationException("Faltan la referencia o el punto de apoyo del hardware.");
+                throw new InvalidOperationException(L10n.T(
+                    "The support reference or support point of the hardware is missing.",
+                    "Faltan la referencia o el punto de apoyo del hardware."));
             }
             var holeSupportPoint = hole.SupportPoint
-                ?? throw new InvalidOperationException("La captura no conserva el punto de apoyo.");
+                ?? throw new InvalidOperationException(L10n.T(
+                    "The capture does not keep the support point.",
+                    "La captura no conserva el punto de apoyo."));
 
             // El plano se aplica primero porque es el que fija el sentido del tornillo. En SE 2026
             // NormalsAligned=true es el que deja la cabeza contra el apoyo con estas caras; como el
@@ -488,12 +511,16 @@ namespace SE_HardwareInserter.SolidEdge
             return alignment <= -0.99
                 ? null
                 : new InvalidOperationException(
-                    "El hardware quedó con la cabeza hacia dentro del agujero; no se conserva esa posición.");
+                    L10n.T(
+                        "The hardware ended up with its head inside the hole; that position is not kept.",
+                        "El hardware quedó con la cabeza hacia dentro del agujero; no se conserva esa posición."));
         }
 
         private static InvalidOperationException CreateUncheckedOrientationException() =>
             new InvalidOperationException(
-                "No se pudo comprobar hacia dónde queda la cabeza del hardware; no se conserva esa posición.");
+                L10n.T(
+                    "It could not be checked which way the head of the hardware faces; that position is not kept.",
+                    "No se pudo comprobar hacia dónde queda la cabeza del hardware; no se conserva esa posición."));
 
         private void DeleteOwnedRelations()
         {
@@ -515,7 +542,9 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 occurrenceRelationsObject = Occurrence.Relations3d;
                 occurrenceRelations = occurrenceRelationsObject as Relations3d
-                    ?? throw new InvalidOperationException("Solid Edge no devolvió las relaciones de la occurrence.");
+                    ?? throw new InvalidOperationException(L10n.T(
+                        "Solid Edge did not return the relationships of the occurrence.",
+                        "Solid Edge no devolvió las relaciones de la occurrence."));
                 occurrenceRelationsObject = null;
 
                 for (var index = 1; index <= occurrenceRelations.Count; index++)
@@ -559,8 +588,9 @@ namespace SE_HardwareInserter.SolidEdge
             string relationName,
             Relation3dStatusConstants status,
             Relation3dDetailedStatusConstants detailedStatus) =>
-            new InvalidOperationException(
-                $"La relación {relationName} no quedó resuelta (Status={status}, DetailedStatus={detailedStatus}).");
+            new InvalidOperationException(L10n.T(
+                $"The {relationName} relationship was not solved (Status={status}, DetailedStatus={detailedStatus}).",
+                $"La relación {relationName} no quedó resuelta (Status={status}, DetailedStatus={detailedStatus})."));
 
         private RollbackResult MarkFailedAndRollback()
         {
@@ -585,7 +615,9 @@ namespace SE_HardwareInserter.SolidEdge
                 }
                 catch (Exception ex)
                 {
-                    failures.Add(new InvalidOperationException("No se pudo eliminar la relación planar.", ex));
+                    failures.Add(new InvalidOperationException(L10n.T(
+                        "The planar relationship could not be deleted.",
+                        "No se pudo eliminar la relación planar."), ex));
                 }
             }
             if (!_axialDeleted && _axial != null)
@@ -597,7 +629,9 @@ namespace SE_HardwareInserter.SolidEdge
                 }
                 catch (Exception ex)
                 {
-                    failures.Add(new InvalidOperationException("No se pudo eliminar la relación axial.", ex));
+                    failures.Add(new InvalidOperationException(L10n.T(
+                        "The axial relationship could not be deleted.",
+                        "No se pudo eliminar la relación axial."), ex));
                 }
             }
             if (!_occurrenceDeleted && _occurrence != null)
@@ -609,7 +643,9 @@ namespace SE_HardwareInserter.SolidEdge
                 }
                 catch (Exception ex)
                 {
-                    failures.Add(new InvalidOperationException("No se pudo eliminar la occurrence provisional.", ex));
+                    failures.Add(new InvalidOperationException(L10n.T(
+                        "The temporary occurrence could not be deleted.",
+                        "No se pudo eliminar la occurrence provisional."), ex));
                 }
             }
             _rollbackFailures.AddRange(failures);

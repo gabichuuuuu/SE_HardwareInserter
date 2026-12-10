@@ -24,6 +24,28 @@ To load a local build in Solid Edge, register it for your user with `dev/registe
 (`-Config Release` optional) and remove it with `dev/unregister-addin.ps1`. Both edit
 `HKEY_CURRENT_USER`. The COM keys are described in [COM-registration.md](COM-registration.md).
 
+## Language
+
+The panel, the ribbon button and the messages the user sees are in English and Spanish. Each text
+is written in both languages where it is used: `L10n.T("English", "Español")` in C#
+(`SE_HardwareInserter.Core.Localization`) and `{local:Loc En='...', Es='...'}` in XAML. Log messages
+and internal argument checks stay in Spanish.
+
+The language is fixed once per Solid Edge session, at the start of `OnConnection`. It is the one
+chosen in the installer, which Inno Setup stores as `Inno Setup: Language` (`english` or `spanish`)
+in the per-user uninstall key (`InstallerLanguage`). Without that value, as in a build registered
+with `dev/register-addin.ps1`, it is Spanish when the Windows display language is Spanish and
+English otherwise.
+
+- A new visible text needs both languages. Do not keep one in a constant or a static field: it
+  would be resolved before the language is known.
+- Tests must not set `L10n.Language`: it is process-wide and test classes run in parallel. Unset,
+  it is English.
+- The ribbon button text depends on the language, so `GuiVersion` has one value per language.
+- The registry `Description` and `Summary` are in English in every installation: they are part of
+  the registration contract.
+- Messages of the installer's `[Code]` go in `[CustomMessages]`, one line per language.
+
 ## Icon
 
 The button, docked-pane and installer icons are drawn by `dev/New-IconImages.ps1` into
@@ -58,8 +80,9 @@ new manual release.
 
 The installer accepts `/WAITFORSOLIDEDGE`: instead of asking to close Solid Edge, it waits until
 no `Edge.exe` is left (up to 7 days) and then installs. The add-in's update notice starts it with
-`/SILENT /SUPPRESSMSGBOXES /NORESTART /WAITFORSOLIDEDGE`. `SetupMutex` keeps a second copy from
-running at the same time.
+`/SILENT /SUPPRESSMSGBOXES /NORESTART /WAITFORSOLIDEDGE /LANG=<language>`, with the language the
+panel is using, so an update keeps it. `SetupMutex` keeps a second copy from running at the same
+time.
 
 ## Update notice
 

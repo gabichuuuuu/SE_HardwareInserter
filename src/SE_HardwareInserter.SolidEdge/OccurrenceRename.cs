@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using SE_HardwareInserter.Core.Diagnostics;
 using SE_HardwareInserter.Core.Library;
+using SE_HardwareInserter.Core.Localization;
 using SolidEdgeAssembly;
 using SolidEdgeFramework;
 using Path = System.IO.Path;
@@ -103,7 +104,9 @@ namespace SE_HardwareInserter.SolidEdge
                         else if (!string.Equals(oldPath, path, StringComparison.OrdinalIgnoreCase))
                         {
                             throw new InvalidOperationException(
-                                "Seleccione solo piezas de un mismo archivo: se renombra el archivo, no cada pieza.");
+                                L10n.T(
+                                    "Select only parts of the same file: the file is renamed, not each part.",
+                                    "Seleccione solo piezas de un mismo archivo: se renombra el archivo, no cada pieza."));
                         }
                     }
                     finally
@@ -127,13 +130,18 @@ namespace SE_HardwareInserter.SolidEdge
                 catch (COMException ex)
                 {
                     throw new IOException(
-                        "Solid Edge no pudo guardar «" + Path.GetFileName(newPath) + "» en la carpeta Hardware: " + ex.Message +
-                        " Si Windows no deja escribir en esa carpeta, trabaje con una copia del ensamblaje en otra donde pueda escribir.",
+                        L10n.T(
+                            $"Solid Edge could not save “{Path.GetFileName(newPath)}” in the Hardware folder: {ex.Message}" +
+                            " If Windows does not allow writing to that folder, work with a copy of the assembly in another one where you can write.",
+                            $"Solid Edge no pudo guardar «{Path.GetFileName(newPath)}» en la carpeta Hardware: {ex.Message}" +
+                            " Si Windows no deja escribir en esa carpeta, trabaje con una copia del ensamblaje en otra donde pueda escribir."),
                         ex);
                 }
                 if (!File.Exists(newPath))
                 {
-                    throw new IOException("Solid Edge no creó «" + Path.GetFileName(newPath) + "».");
+                    throw new IOException(L10n.T(
+                        $"Solid Edge did not create “{Path.GetFileName(newPath)}”.",
+                        $"Solid Edge no creó «{Path.GetFileName(newPath)}»."));
                 }
 
                 try
@@ -144,7 +152,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     // Nadie apunta todavía a la copia: se retira para no dejar un archivo huérfano.
                     TryDelete(newPath, logger, operationId);
-                    throw new InvalidOperationException("Solid Edge rechazó el cambio al archivo nuevo: " + ex.Message, ex);
+                    throw new InvalidOperationException(L10n.T(
+                        "Solid Edge rejected the switch to the new file: ",
+                        "Solid Edge rechazó el cambio al archivo nuevo: ") + ex.Message, ex);
                 }
 
                 var after = SumRelations(assembly, newPath, out var newCount, out var unsolved);
@@ -198,7 +208,9 @@ namespace SE_HardwareInserter.SolidEdge
                         sheetMetal.SaveCopyAs(newPath);
                         break;
                     default:
-                        throw new InvalidOperationException("Solo se renombran piezas (.par); la selección es otro tipo de documento.");
+                        throw new InvalidOperationException(L10n.T(
+                            "Only parts (.par) are renamed; the selection is another type of document.",
+                            "Solo se renombran piezas (.par); la selección es otro tipo de documento."));
                 }
             }
             finally

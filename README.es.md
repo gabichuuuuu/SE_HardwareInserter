@@ -39,7 +39,7 @@ hardware que encaja y coloca uno en cada agujero con las relaciones adecuadas.
    Las releases no están firmadas y solo se han probado en Solid Edge 2026: si Windows SmartScreen
    avisa, pulsa **Más información** > **Ejecutar de todas formas**.
 2. Cierra Solid Edge y ejecuta el instalador. No necesita permisos de administrador: se instala
-   solo para tu usuario.
+   solo para tu usuario. El idioma que elijas en el instalador (inglés o español) es el del panel.
 3. Abre un ensamblaje **guardado en disco**. El botón **Insertar Hardware** (un tornillo con un **+**
    naranja) está en la pestaña **Add Ins** (Complementos) de la ribbon de ensamblaje, grupo
    **Hardware**.
@@ -56,6 +56,9 @@ equipo ni del usuario. Sin red, o si falla, no se muestra nada. Para desactivarl
 `"checkForUpdates": false` en `defaults.json` (ver [Preparar la librería](#preparar-la-librería)).
 
 ## Primeros pasos
+
+El panel sale en inglés o en español, según el idioma elegido en el instalador; aquí se usan los
+textos en español. Para cambiarlo, vuelve a ejecutar el instalador y elige el otro.
 
 1. Pulsa **Insertar Hardware**. El panel se acopla junto al PathFinder y, desde entonces, se abre
    solo en cada ensamblaje, también al volver a abrir Solid Edge. Si lo cierras con la X, vuelve

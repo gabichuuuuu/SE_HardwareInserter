@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using SE_HardwareInserter.Core.Localization;
 
 namespace SE_HardwareInserter.Core.Library
 {
@@ -48,14 +49,19 @@ namespace SE_HardwareInserter.Core.Library
         /// <summary>Paso denegado: escribir la copia dentro de <c>Hardware</c>.</summary>
         internal const string WriteCopyStep = "write-copy";
 
-        private const string CreateDeniedMessage =
+        private static string CreateDeniedMessage => L10n.T(
+            "Windows did not allow creating the Hardware folder next to the assembly, where the add-in copies the hardware. " +
+            "Create it by hand in File Explorer and try again; if you cannot either, work with a copy " +
+            "of the assembly in a folder where you can write.",
             "Windows no dejó crear la carpeta Hardware junto al ensamblaje, donde el add-in copia el hardware. " +
             "Créela a mano desde el Explorador y vuelva a intentarlo; si tampoco puede, trabaje con una copia " +
-            "del ensamblaje en una carpeta donde pueda escribir.";
+            "del ensamblaje en una carpeta donde pueda escribir.");
 
-        private const string WriteDeniedMessage =
+        private static string WriteDeniedMessage => L10n.T(
+            "Windows does not allow writing to the Hardware folder next to the assembly, where the add-in copies the hardware. " +
+            "Work with a copy of the assembly in a folder where you can write.",
             "Windows no deja escribir en la carpeta Hardware junto al ensamblaje, donde el add-in copia el hardware. " +
-            "Trabaje con una copia del ensamblaje en una carpeta donde pueda escribir.";
+            "Trabaje con una copia del ensamblaje en una carpeta donde pueda escribir.");
 
         /// <summary>
         /// Devuelve una copia local verificada de <paramref name="source"/> en
@@ -76,15 +82,18 @@ namespace SE_HardwareInserter.Core.Library
         {
             if (string.IsNullOrWhiteSpace(assemblyDirectory))
             {
-                throw new ArgumentException("El directorio del ensamblaje no puede estar vacío.", nameof(assemblyDirectory));
+                throw new ArgumentException(
+                    L10n.T("The assembly folder cannot be empty.", "El directorio del ensamblaje no puede estar vacío."),
+                    nameof(assemblyDirectory));
             }
             if (source == null) throw new ArgumentNullException(nameof(source));
 
             var normalizedAssemblyDirectory = Path.GetFullPath(assemblyDirectory);
             if (!Directory.Exists(normalizedAssemblyDirectory))
             {
-                throw new DirectoryNotFoundException(
-                    $"No existe el directorio del ensamblaje '{assemblyDirectory}'.");
+                throw new DirectoryNotFoundException(L10n.T(
+                    $"The assembly folder '{assemblyDirectory}' does not exist.",
+                    $"No existe el directorio del ensamblaje '{assemblyDirectory}'."));
             }
 
             var sourcePath = Path.GetFullPath(source.FullPath);
@@ -140,11 +149,13 @@ namespace SE_HardwareInserter.Core.Library
 
             if (explicitName != null)
             {
-                throw new IOException(
-                    $"Ya existe '{explicitName}' en la carpeta Hardware con otro contenido. Elija otro nombre.");
+                throw new IOException(L10n.T(
+                    $"'{explicitName}' already exists in the Hardware folder with different content. Choose another name.",
+                    $"Ya existe '{explicitName}' en la carpeta Hardware con otro contenido. Elija otro nombre."));
             }
-            throw new IOException(
-                $"Hay demasiadas versiones distintas de '{source.Filename}' en '{hardwareDirectory}'.");
+            throw new IOException(L10n.T(
+                $"There are too many different versions of '{source.Filename}' in '{hardwareDirectory}'.",
+                $"Hay demasiadas versiones distintas de '{source.Filename}' en '{hardwareDirectory}'."));
         }
 
         /// <summary>
@@ -163,7 +174,9 @@ namespace SE_HardwareInserter.Core.Library
             string assemblyDirectory,
             UnauthorizedAccessException inner)
         {
-            var exception = new UnauthorizedAccessException(message + $" Carpeta: '{hardwareDirectory}'.", inner);
+            var exception = new UnauthorizedAccessException(
+                message + L10n.T($" Folder: '{hardwareDirectory}'.", $" Carpeta: '{hardwareDirectory}'."),
+                inner);
             exception.Data[StepDataKey] = step;
             exception.Data["hardwareExists"] = Directory.Exists(hardwareDirectory) ? "true" : "false";
             exception.Data["assemblyFolderAttributes"] = DescribeAttributes(assemblyDirectory);
@@ -189,16 +202,24 @@ namespace SE_HardwareInserter.Core.Library
             if (!string.Equals(fileName, source.Filename, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException(
-                    "El nombre del elemento no coincide con la ruta del archivo maestro.",
+                    L10n.T(
+                        "The item name does not match the path of the master file.",
+                        "El nombre del elemento no coincide con la ruta del archivo maestro."),
                     nameof(source));
             }
             if (!string.Equals(Path.GetExtension(fileName), ".par", StringComparison.OrdinalIgnoreCase))
             {
-                throw new ArgumentException("Solo se admiten archivos .par.", nameof(source));
+                throw new ArgumentException(
+                    L10n.T("Only .par files are supported.", "Solo se admiten archivos .par."),
+                    nameof(source));
             }
             if (!File.Exists(sourcePath))
             {
-                throw new FileNotFoundException("No se encuentra el archivo maestro de hardware.", sourcePath);
+                throw new FileNotFoundException(
+                    L10n.T(
+                        "The hardware master file was not found.",
+                        "No se encuentra el archivo maestro de hardware."),
+                    sourcePath);
             }
         }
 
@@ -216,7 +237,9 @@ namespace SE_HardwareInserter.Core.Library
                 CopyAndFlush(sourcePath, tempPath);
                 if (!string.Equals(ComputeSha256(tempPath), fullHash, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new IOException("El archivo maestro cambió mientras se copiaba; no se insertó nada.");
+                    throw new IOException(L10n.T(
+                        "The master file changed while it was being copied; nothing was inserted.",
+                        "El archivo maestro cambió mientras se copiaba; no se insertó nada."));
                 }
 
                 try
