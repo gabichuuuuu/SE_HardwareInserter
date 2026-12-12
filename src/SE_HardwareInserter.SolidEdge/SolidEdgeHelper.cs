@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.InteropServices;
 using SE_HardwareInserter.Core.Diagnostics;
 using SE_HardwareInserter.Core.Geometry;
@@ -85,6 +86,10 @@ namespace SE_HardwareInserter.SolidEdge
                             "Pilihan bukan bahagian dan bukan muka bahagian dalam pemasangan."));
                 }
 
+                using (var neighbours = new AxisNeighbors(assembly, identity.FullName))
+                {
+                    holes = neighbours.JoinStacks(holes);
+                }
                 occupiedCount = RemoveOccupied(assembly, holes);
                 return holes;
             }
@@ -95,6 +100,146 @@ namespace SE_HardwareInserter.SolidEdge
             }
             finally
             {
+                ComInterop.ReleaseOwned(ref assembly);
+            }
+        }
+
+        /// <summary>
+        /// Detecta lo que el usuario pulsó: la pared de un agujero da los agujeros de su operación;
+        /// un vástago (cilindro exterior, roscado o no) da ese vástago, para tuercas y arandelas; otra
+        /// cara de una pieza da todos los agujeros de la pieza. Los agujeros de piezas apiladas se
+        /// juntan y los que ya tienen hardware se descartan. El objeto recibido es prestado.
+        /// </summary>
+        public DetectionResult DetectTargets(Application application, object located)
+        {
+            if (application == null) throw new ArgumentNullException(nameof(application));
+            if (located == null) throw new ArgumentNullException(nameof(located));
+            if (located is Occurrence)
+            {
+                return new DetectionResult(DetectHoles(application, located, out var occupiedParts), null, occupiedParts);
+            }
+            if (!(located is Reference reference)) return new DetectionResult(DetectHoles(application, located, out _), null, 0);
+
+            AssemblyDocument? assembly = null;
+            SolidEdgeGeometry.Face? face = null;
+            Occurrence? occurrence = null;
+            object? geometry = null;
+            try
+            {
+                assembly = GetActiveAssemblyOwned(application);
+                var identity = ReadIdentity(assembly);
+                ResolveLocatedFace(reference, out face, out occurrence);
+                geometry = face.Geometry;
+                if (geometry is SolidEdgeGeometry.Cylinder cylinder)
+                {
+                    var descriptor = FaceGeometryReader.DescribeCylinder(0, face, cylinder);
+                    if (descriptor?.IsOuter == true)
+                    {
+                        var shaft = new DetectedShaft(
+                            ComInterop.Duplicate(occurrence),
+                            ComInterop.Duplicate(face),
+                            identity.FullName,
+                            occurrence.Name,
+                            face.ID,
+                            descriptor.EffectiveDiameterMm,
+                            descriptor.ThreadDiameterMm.HasValue);
+                        _logger.Info(
+                            Guid.NewGuid().ToString("N"),
+                            "detect",
+                            "Vástago detectado.",
+                            context: new Dictionary<string, string>
+                            {
+                                ["diameterMm"] = shaft.DiameterMm.ToString("0.###", CultureInfo.InvariantCulture),
+                                ["threaded"] = shaft.IsThreaded ? "true" : "false",
+                            });
+                        return new DetectionResult(new List<DetectedHole>(), shaft, 0);
+                    }
+                    return new DetectionResult(DetectHoles(application, located, out var occupiedFeature), null, occupiedFeature);
+                }
+
+                // Otra cara de la pieza: todos sus agujeros.
+                return new DetectionResult(DetectHoles(application, occurrence, out var occupied), null, occupied);
+            }
+            finally
+            {
+                ComInterop.ReleaseOwned(ref geometry);
+                ComInterop.ReleaseOwned(ref occurrence);
+                ComInterop.ReleaseOwned(ref face);
+                ComInterop.ReleaseOwned(ref assembly);
+            }
+        }
+
+        /// <summary>
+        /// Busca dónde apoyar una tuerca o arandela en el vástago (la cara libre por donde sale de
+        /// las piezas que atraviesa, o la arandela ya puesta) y crea sus referencias. Con dos lados
+        /// posibles elige el que mira al usuario; <paramref name="flip"/> elige el otro.
+        /// </summary>
+        public CapturedHoleGeometry CreateShaftCapture(Application application, DetectedShaft shaft, bool flip)
+        {
+            if (application == null) throw new ArgumentNullException(nameof(application));
+            if (shaft == null) throw new ArgumentNullException(nameof(shaft));
+
+            AssemblyDocument? assembly = null;
+            Reference? axisReference = null;
+            Reference? supportReference = null;
+            List<ShaftSeat>? seats = null;
+            try
+            {
+                assembly = GetActiveAssemblyOwned(application);
+                var identity = ReadIdentity(assembly);
+                if (!string.Equals(identity.FullName, shaft.AssemblyFullName, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        L10n.T(
+                            "The active assembly is not the one of the detection. Detect the holes again.",
+                            "El ensamblaje activo no es el de la detección. Vuelva a detectar los agujeros.",
+                            "De actieve samenstelling is niet die van de detectie. Detecteer de gaten opnieuw.",
+                            "Pemasangan aktif bukan pemasangan pengesanan. Kesan lubang sekali lagi."));
+                }
+
+                using (var neighbours = new AxisNeighbors(assembly, identity.FullName))
+                {
+                    seats = neighbours.FindSeats(shaft);
+                }
+                if (seats.Count == 0)
+                {
+                    throw new InvalidOperationException(L10n.T(
+                        "No free flat face was found where the shaft comes out of the parts it goes through, so nothing was placed. Drag the nut or washer to place it by hand.",
+                        "No se encontró una cara plana libre por donde el vástago sale de las piezas que atraviesa, así que no se colocó nada. Arrastre la tuerca o arandela para colocarla a mano.",
+                        "Er is geen vrij vlak gevonden waar de schacht uit de onderdelen komt die hij doorloopt, dus er is niets geplaatst. Sleep de moer of sluitring om die met de hand te plaatsen.",
+                        "Tiada muka rata bebas ditemui di tempat batang keluar daripada bahagian yang dilaluinya, jadi tiada apa-apa diletakkan. Seret nat atau sesendal untuk meletakkannya secara manual."));
+                }
+
+                var towardsViewer = TryGetTowardsViewer(application);
+                var ordered = seats
+                    .OrderByDescending(seat => GeometryVector3.Dot(seat.OutwardNormal, towardsViewer))
+                    .ToList();
+                var chosen = flip && ordered.Count > 1 ? ordered[1] : ordered[0];
+
+                axisReference = CreateOwnedReference(assembly, shaft.Occurrence, shaft.Face);
+                supportReference = CreateOwnedReference(assembly, chosen.Occurrence, chosen.Face);
+                var supportPoint = GeometryInterop.GetPointOnFace(chosen.Face);
+                var result = new CapturedHoleGeometry(
+                    axisReference,
+                    supportReference,
+                    supportPoint,
+                    assembly,
+                    identity.FullName,
+                    shaft.DiameterMm,
+                    chosen.OutwardNormal);
+                axisReference = null;
+                supportReference = null;
+                assembly = null;
+                return result;
+            }
+            finally
+            {
+                if (seats != null)
+                {
+                    foreach (var seat in seats) seat.Dispose();
+                }
+                ComInterop.ReleaseOwned(ref supportReference);
+                ComInterop.ReleaseOwned(ref axisReference);
                 ComInterop.ReleaseOwned(ref assembly);
             }
         }
@@ -132,7 +277,7 @@ namespace SE_HardwareInserter.SolidEdge
                         "Het gat heeft aan die kant geen steunvlak.",
                         "Lubang tidak mempunyai muka sokongan di sisi itu."));
                 axisReference = CreateOwnedReference(assembly, hole.Occurrence, hole.AxisFace);
-                supportReference = CreateOwnedReference(assembly, hole.Occurrence, supportFace);
+                supportReference = CreateOwnedReference(assembly, hole.GetSupportOccurrence(end), supportFace);
                 var supportPoint = GeometryInterop.GetPointOnFace(supportFace);
 
                 var result = new CapturedHoleGeometry(
@@ -141,7 +286,7 @@ namespace SE_HardwareInserter.SolidEdge
                     supportPoint,
                     assembly,
                     identity.FullName,
-                    hole.DiameterMm,
+                    hole.FitDiameterMm,
                     hole.GetSupportOutwardNormal(end));
                 axisReference = null;
                 supportReference = null;
@@ -164,15 +309,21 @@ namespace SE_HardwareInserter.SolidEdge
         {
             if (application == null) throw new ArgumentNullException(nameof(application));
             if (hole == null) throw new ArgumentNullException(nameof(hole));
+            return GeometryVector3.Dot(hole.AxisInAssembly, TryGetTowardsViewer(application));
+        }
+
+        /// <summary>Dirección unitaria hacia el observador de la vista activa; cero si no se conoce.</summary>
+        private static GeometryVector3 TryGetTowardsViewer(Application application)
+        {
 
             object? windowObject = null;
             object? viewObject = null;
             try
             {
                 windowObject = application.ActiveWindow;
-                if (!(windowObject is Window window)) return 0;
+                if (!(windowObject is Window window)) return default;
                 viewObject = window.View;
-                if (!(viewObject is View view)) return 0;
+                if (!(viewObject is View view)) return default;
 
                 view.GetCamera(
                     out var eyeX,
@@ -187,12 +338,12 @@ namespace SE_HardwareInserter.SolidEdge
                     out _,
                     out _);
                 var towardsViewer = new GeometryVector3(eyeX - targetX, eyeY - targetY, eyeZ - targetZ);
-                if (!towardsViewer.IsFinite || towardsViewer.Length <= 1e-12) return 0;
-                return GeometryVector3.Dot(hole.AxisInAssembly, towardsViewer.Normalize());
+                if (!towardsViewer.IsFinite || towardsViewer.Length <= 1e-12) return default;
+                return towardsViewer.Normalize();
             }
             catch (Exception ex) when (ex is COMException || ex is InvalidCastException)
             {
-                return 0;
+                return default;
             }
             finally
             {
@@ -224,7 +375,7 @@ namespace SE_HardwareInserter.SolidEdge
             var removed = 0;
             for (var index = holes.Count - 1; index >= 0; index--)
             {
-                if (!occupied.Contains(holes[index].Key)) continue;
+                if (!holes[index].StackKeys.Any(occupied.Contains)) continue;
                 holes[index].Dispose();
                 holes.RemoveAt(index);
                 removed++;
@@ -312,13 +463,41 @@ namespace SE_HardwareInserter.SolidEdge
         private List<DetectedHole> DetectHolesOfFeature(Reference reference, string assemblyFullName)
         {
             SolidEdgeGeometry.Face? face = null;
+            Occurrence? occurrence = null;
+            try
+            {
+                ResolveLocatedFace(reference, out face, out occurrence);
+                var faceIds = HoleScanner.ReadFeatureFaceIds(face, out var feature);
+                var holes = HoleScanner.Scan(occurrence, faceIds, assemblyFullName);
+                LogDetection("operación", feature, 0, faceIds.Count, holes);
+                return holes;
+            }
+            finally
+            {
+                ComInterop.ReleaseOwned(ref occurrence);
+                ComInterop.ReleaseOwned(ref face);
+            }
+        }
+
+        /// <summary>
+        /// Cara pulsada y pieza del ensamblaje activo que la contiene; ambas pertenecen al llamador.
+        /// Rechaza las caras de piezas dentro de subconjuntos.
+        /// </summary>
+        private static void ResolveLocatedFace(
+            Reference reference,
+            out SolidEdgeGeometry.Face face,
+            out Occurrence occurrence)
+        {
+            SolidEdgeGeometry.Face? ownedFace = null;
             object? topOccurrence = null;
             Array path = Array.CreateInstance(typeof(object), 0);
             try
             {
+                SolidEdgeGeometry.Face? face_ = null;
                 object? entity = reference.Object;
-                face = entity as SolidEdgeGeometry.Face;
-                if (face == null)
+                face_ = entity as SolidEdgeGeometry.Face;
+                ownedFace = face_;
+                if (face_ == null)
                 {
                     ComInterop.ReleaseOwned(ref entity);
                     throw new InvalidOperationException(L10n.T(
@@ -329,7 +508,7 @@ namespace SE_HardwareInserter.SolidEdge
                 }
 
                 reference.GetOccurrencesInPath(out topOccurrence, out var subOccurrences, out _, ref path);
-                if (!(topOccurrence is Occurrence occurrence))
+                if (!(topOccurrence is Occurrence top))
                 {
                     throw new InvalidOperationException(L10n.T(
                         "Solid Edge did not return the part of the selected face.",
@@ -337,7 +516,7 @@ namespace SE_HardwareInserter.SolidEdge
                         "Solid Edge gaf het onderdeel van het geselecteerde vlak niet terug.",
                         "Solid Edge tidak memulangkan bahagian bagi muka yang dipilih."));
                 }
-                if (subOccurrences > 0 || occurrence.Subassembly)
+                if (subOccurrences > 0 || top.Subassembly)
                 {
                     throw new InvalidOperationException(
                         L10n.T(
@@ -347,16 +526,16 @@ namespace SE_HardwareInserter.SolidEdge
                             "Muka itu milik bahagian di dalam subpemasangan. Buat masa ini, lubang hanya dikesan dalam bahagian pemasangan aktif."));
                 }
 
-                var faceIds = HoleScanner.ReadFeatureFaceIds(face, out var feature);
-                var holes = HoleScanner.Scan(occurrence, faceIds, assemblyFullName);
-                LogDetection("operación", feature, subOccurrences, faceIds.Count, holes);
-                return holes;
+                face = face_;
+                occurrence = top;
+                ownedFace = null;
+                topOccurrence = null;
             }
             finally
             {
                 ComInterop.ReleaseOwnedItems(path);
                 ComInterop.ReleaseOwned(ref topOccurrence);
-                ComInterop.ReleaseOwned(ref face);
+                ComInterop.ReleaseOwned(ref ownedFace);
             }
         }
 
@@ -455,6 +634,20 @@ namespace SE_HardwareInserter.SolidEdge
             string localParPath,
             string operationId)
         {
+            return BeginInsertion(application, localParPath, operationId, _screwGeometryResolver);
+        }
+
+        /// <summary>
+        /// Como la anterior, con otro resolutor de caras del hardware: <see cref="RingGeometryResolver"/>
+        /// para tuercas y arandelas en un vástago.
+        /// </summary>
+        public InsertionSession BeginInsertion(
+            Application application,
+            string localParPath,
+            string operationId,
+            IScrewGeometryResolver resolver)
+        {
+            if (resolver == null) throw new ArgumentNullException(nameof(resolver));
             if (application == null) throw new ArgumentNullException(nameof(application));
             if (string.IsNullOrWhiteSpace(localParPath))
             {
@@ -484,7 +677,7 @@ namespace SE_HardwareInserter.SolidEdge
                     occurrence,
                     relations,
                     identity.FullName,
-                    _screwGeometryResolver,
+                    resolver,
                     _logger,
                     operationId);
                 assembly = null;

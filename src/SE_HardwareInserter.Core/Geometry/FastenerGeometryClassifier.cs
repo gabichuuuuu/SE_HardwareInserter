@@ -67,7 +67,8 @@ namespace SE_HardwareInserter.Core.Geometry
             GeometryVector3? axisPoint,
             double? extentStartMm,
             double? extentEndMm,
-            bool? isOuter)
+            bool? isOuter,
+            double? threadDiameterMm = null)
         {
             SourceIndex = sourceIndex;
             RadiusMm = radiusMm;
@@ -76,6 +77,7 @@ namespace SE_HardwareInserter.Core.Geometry
             ExtentStartMm = extentStartMm;
             ExtentEndMm = extentEndMm;
             IsOuter = isOuter;
+            ThreadDiameterMm = threadDiameterMm;
         }
 
         public int SourceIndex { get; }
@@ -95,6 +97,15 @@ namespace SE_HardwareInserter.Core.Geometry
         /// agujero y null si no pudo determinarse.
         /// </summary>
         public bool? IsOuter { get; }
+
+        /// <summary>
+        /// Diámetro nominal de la rosca de la cara (la del taladro o la del vástago), o null si no
+        /// tiene. La pared de un agujero roscado está a la broca, no al nominal.
+        /// </summary>
+        public double? ThreadDiameterMm { get; }
+
+        /// <summary>Diámetro que cuenta para el encaje: el de la rosca si la hay, si no el geométrico.</summary>
+        public double EffectiveDiameterMm => ThreadDiameterMm ?? RadiusMm * 2.0;
     }
 
     /// <summary>Cara plana descrita sin COM, con su normal exterior al material.</summary>
@@ -302,7 +313,7 @@ namespace SE_HardwareInserter.Core.Geometry
             {
                 return false;
             }
-            return HoleFit.Fits(holeDiameterMm, cylinder.RadiusMm * 2.0);
+            return HoleFit.Fits(holeDiameterMm, cylinder.EffectiveDiameterMm);
         }
 
         private static bool HasParallelPlane(GeometryVector3 axis, IReadOnlyList<PlaneFaceDescriptor> planes)
