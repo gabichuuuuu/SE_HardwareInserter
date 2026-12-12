@@ -55,13 +55,23 @@ namespace SE_HardwareInserter.Core.Library
             "of the assembly in a folder where you can write.",
             "Windows no dejó crear la carpeta Hardware junto al ensamblaje, donde el add-in copia el hardware. " +
             "Créela a mano desde el Explorador y vuelva a intentarlo; si tampoco puede, trabaje con una copia " +
-            "del ensamblaje en una carpeta donde pueda escribir.");
+            "del ensamblaje en una carpeta donde pueda escribir.",
+            "Windows liet niet toe dat de map Hardware naast de samenstelling werd gemaakt, waar de invoegtoepassing de hardware naartoe kopieert. " +
+            "Maak deze handmatig aan in Verkenner en probeer het opnieuw; lukt dat ook niet, werk dan met een kopie " +
+            "van de samenstelling in een map waarin u kunt schrijven.",
+            "Windows tidak membenarkan folder Hardware dicipta di sebelah pemasangan, tempat add-in menyalin perkakasan. " +
+            "Ciptanya secara manual dalam File Explorer dan cuba lagi; jika itu juga tidak boleh, gunakan salinan " +
+            "pemasangan dalam folder yang anda boleh tulis.");
 
         private static string WriteDeniedMessage => L10n.T(
             "Windows does not allow writing to the Hardware folder next to the assembly, where the add-in copies the hardware. " +
             "Work with a copy of the assembly in a folder where you can write.",
             "Windows no deja escribir en la carpeta Hardware junto al ensamblaje, donde el add-in copia el hardware. " +
-            "Trabaje con una copia del ensamblaje en una carpeta donde pueda escribir.");
+            "Trabaje con una copia del ensamblaje en una carpeta donde pueda escribir.",
+            "Windows staat niet toe dat er wordt geschreven in de map Hardware naast de samenstelling, waar de invoegtoepassing de hardware naartoe kopieert. " +
+            "Werk met een kopie van de samenstelling in een map waarin u kunt schrijven.",
+            "Windows tidak membenarkan penulisan dalam folder Hardware di sebelah pemasangan, tempat add-in menyalin perkakasan. " +
+            "Gunakan salinan pemasangan dalam folder yang anda boleh tulis.");
 
         /// <summary>
         /// Devuelve una copia local verificada de <paramref name="source"/> en
@@ -83,7 +93,7 @@ namespace SE_HardwareInserter.Core.Library
             if (string.IsNullOrWhiteSpace(assemblyDirectory))
             {
                 throw new ArgumentException(
-                    L10n.T("The assembly folder cannot be empty.", "El directorio del ensamblaje no puede estar vacío."),
+                    L10n.T("The assembly folder cannot be empty.", "El directorio del ensamblaje no puede estar vacío.", "De map van de samenstelling mag niet leeg zijn.", "Folder pemasangan tidak boleh kosong."),
                     nameof(assemblyDirectory));
             }
             if (source == null) throw new ArgumentNullException(nameof(source));
@@ -93,7 +103,9 @@ namespace SE_HardwareInserter.Core.Library
             {
                 throw new DirectoryNotFoundException(L10n.T(
                     $"The assembly folder '{assemblyDirectory}' does not exist.",
-                    $"No existe el directorio del ensamblaje '{assemblyDirectory}'."));
+                    $"No existe el directorio del ensamblaje '{assemblyDirectory}'.",
+                    $"De map van de samenstelling '{assemblyDirectory}' bestaat niet.",
+                    $"Folder pemasangan '{assemblyDirectory}' tidak wujud."));
             }
 
             var sourcePath = Path.GetFullPath(source.FullPath);
@@ -151,11 +163,15 @@ namespace SE_HardwareInserter.Core.Library
             {
                 throw new IOException(L10n.T(
                     $"'{explicitName}' already exists in the Hardware folder with different content. Choose another name.",
-                    $"Ya existe '{explicitName}' en la carpeta Hardware con otro contenido. Elija otro nombre."));
+                    $"Ya existe '{explicitName}' en la carpeta Hardware con otro contenido. Elija otro nombre.",
+                    $"'{explicitName}' bestaat al in de map Hardware met een andere inhoud. Kies een andere naam.",
+                    $"'{explicitName}' sudah wujud dalam folder Hardware dengan kandungan yang berbeza. Pilih nama lain."));
             }
             throw new IOException(L10n.T(
                 $"There are too many different versions of '{source.Filename}' in '{hardwareDirectory}'.",
-                $"Hay demasiadas versiones distintas de '{source.Filename}' en '{hardwareDirectory}'."));
+                $"Hay demasiadas versiones distintas de '{source.Filename}' en '{hardwareDirectory}'.",
+                $"Er zijn te veel verschillende versies van '{source.Filename}' in '{hardwareDirectory}'.",
+                $"Terlalu banyak versi berbeza bagi '{source.Filename}' dalam '{hardwareDirectory}'."));
         }
 
         /// <summary>
@@ -175,7 +191,7 @@ namespace SE_HardwareInserter.Core.Library
             UnauthorizedAccessException inner)
         {
             var exception = new UnauthorizedAccessException(
-                message + L10n.T($" Folder: '{hardwareDirectory}'.", $" Carpeta: '{hardwareDirectory}'."),
+                message + L10n.T($" Folder: '{hardwareDirectory}'.", $" Carpeta: '{hardwareDirectory}'.", $" Map: '{hardwareDirectory}'.", $" Folder: '{hardwareDirectory}'."),
                 inner);
             exception.Data[StepDataKey] = step;
             exception.Data["hardwareExists"] = Directory.Exists(hardwareDirectory) ? "true" : "false";
@@ -204,13 +220,15 @@ namespace SE_HardwareInserter.Core.Library
                 throw new ArgumentException(
                     L10n.T(
                         "The item name does not match the path of the master file.",
-                        "El nombre del elemento no coincide con la ruta del archivo maestro."),
+                        "El nombre del elemento no coincide con la ruta del archivo maestro.",
+                        "De naam van het item komt niet overeen met het pad van het hoofdbestand.",
+                        "Nama item tidak sepadan dengan laluan fail induk."),
                     nameof(source));
             }
             if (!string.Equals(Path.GetExtension(fileName), ".par", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException(
-                    L10n.T("Only .par files are supported.", "Solo se admiten archivos .par."),
+                    L10n.T("Only .par files are supported.", "Solo se admiten archivos .par.", "Alleen .par-bestanden worden ondersteund.", "Hanya fail .par yang disokong."),
                     nameof(source));
             }
             if (!File.Exists(sourcePath))
@@ -218,7 +236,9 @@ namespace SE_HardwareInserter.Core.Library
                 throw new FileNotFoundException(
                     L10n.T(
                         "The hardware master file was not found.",
-                        "No se encuentra el archivo maestro de hardware."),
+                        "No se encuentra el archivo maestro de hardware.",
+                        "Het hoofdbestand van de hardware is niet gevonden.",
+                        "Fail induk perkakasan tidak ditemui."),
                     sourcePath);
             }
         }
@@ -239,7 +259,9 @@ namespace SE_HardwareInserter.Core.Library
                 {
                     throw new IOException(L10n.T(
                         "The master file changed while it was being copied; nothing was inserted.",
-                        "El archivo maestro cambió mientras se copiaba; no se insertó nada."));
+                        "El archivo maestro cambió mientras se copiaba; no se insertó nada.",
+                        "Het hoofdbestand is gewijzigd tijdens het kopiëren; er is niets ingevoegd.",
+                        "Fail induk berubah semasa disalin; tiada apa-apa yang dimasukkan."));
                 }
 
                 try

@@ -36,8 +36,8 @@ places one in every hole with the right relations.
    Releases are unsigned and tested on Solid Edge 2026 only: if Windows SmartScreen warns, click
    **More info** > **Run anyway**.
 2. Close Solid Edge and run the installer. No administrator rights needed: it installs for your
-   user only. The language you choose in the installer (English or Spanish) is the language of the
-   panel.
+   user only. The language you choose in the installer (English, Spanish, Dutch or Malay) is the
+   language of the panel.
 3. Open an assembly **saved to disk**. The **Insert Hardware** button (a bolt with an orange
    **+**) is on the **Add Ins** tab of the assembly ribbon, in the **Hardware** group.
 
@@ -55,8 +55,8 @@ user data. Without network, or if it fails, nothing is shown. To turn it off, se
 
 ## Quick start
 
-The panel is in English or Spanish, whichever you chose in the installer; the labels below are the
-English ones. To change the language, run the installer again and choose the other one.
+The panel is in English, Spanish, Dutch or Malay, whichever you chose in the installer; the labels
+below are the English ones. To change the language, run the installer again and choose another one.
 
 1. Click **Insert Hardware**. The panel docks next to PathFinder and from then on opens by itself
    in every assembly, also after restarting Solid Edge. If you close it with its X, bring it back

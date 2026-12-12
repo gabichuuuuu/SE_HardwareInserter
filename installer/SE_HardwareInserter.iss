@@ -66,26 +66,43 @@ SetupMutex=SE_HardwareInserterSetup
 
 ; El add-in muestra su interfaz en el idioma elegido aquí: lee «Inno Setup: Language» de la clave de
 ; desinstalación (InstallerLanguage en Core), con estos mismos nombres. Un idioma nuevo necesita
-; también sus textos en el add-in.
+; también sus textos en el add-in. Inno Setup no trae malayo: Languages\Malay.isl es nuestra
+; traducción de Default.isl 6.7.3; al subir de versión de Inno, revisa los mensajes nuevos.
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "malay"; MessagesFile: "Languages\Malay.isl"
 
 [CustomMessages]
 english.SolidEdgeOpenInstall=Solid Edge is open or still closing. Save your work, close it and click Retry to install or update SE_HardwareInserter.
 spanish.SolidEdgeOpenInstall=Solid Edge está abierto o todavía se está cerrando. Guarde su trabajo, ciérrelo y pulse Reintentar para instalar o actualizar SE_HardwareInserter.
+dutch.SolidEdgeOpenInstall=Solid Edge is geopend of wordt nog afgesloten. Sla uw werk op, sluit het en klik op Opnieuw om SE_HardwareInserter te installeren of bij te werken.
+malay.SolidEdgeOpenInstall=Solid Edge masih terbuka atau sedang ditutup. Simpan kerja anda, tutupnya dan klik Cuba Semula untuk memasang atau mengemas kini SE_HardwareInserter.
 english.SolidEdgeOpenUninstall=Solid Edge is open or still closing. Save your work, close it and click Retry to uninstall SE_HardwareInserter.
 spanish.SolidEdgeOpenUninstall=Solid Edge está abierto o todavía se está cerrando. Guarde su trabajo, ciérrelo y pulse Reintentar para desinstalar SE_HardwareInserter.
+dutch.SolidEdgeOpenUninstall=Solid Edge is geopend of wordt nog afgesloten. Sla uw werk op, sluit het en klik op Opnieuw om SE_HardwareInserter te verwijderen.
+malay.SolidEdgeOpenUninstall=Solid Edge masih terbuka atau sedang ditutup. Simpan kerja anda, tutupnya dan klik Cuba Semula untuk menyahpasang SE_HardwareInserter.
 english.PreviousInstallUnknown=A previous installation with the same AppId exists in an unrecognized location. Uninstall it manually before continuing.
 spanish.PreviousInstallUnknown=Existe una instalación previa con el mismo AppId en una ubicación no reconocida. Desinstálela manualmente antes de continuar.
+dutch.PreviousInstallUnknown=Er bestaat een eerdere installatie met dezelfde AppId op een onbekende locatie. Verwijder deze handmatig voordat u doorgaat.
+malay.PreviousInstallUnknown=Terdapat pemasangan terdahulu dengan AppId yang sama di lokasi yang tidak dikenali. Nyahpasangnya secara manual sebelum meneruskan.
 english.CodeBaseFailed=The CodeBase URI could not be computed by the 64-bit helper.
 spanish.CodeBaseFailed=No se pudo calcular el CodeBase URI mediante el helper de 64 bits.
+dutch.CodeBaseFailed=De CodeBase-URI kon niet worden berekend door de 64-bits helper.
+malay.CodeBaseFailed=URI CodeBase tidak dapat dikira oleh pembantu 64-bit.
 english.CodeBaseInvalid=The helper returned an invalid CodeBase URI.
 spanish.CodeBaseInvalid=El helper devolvió un CodeBase URI no válido.
+dutch.CodeBaseInvalid=De helper gaf een ongeldige CodeBase-URI terug.
+malay.CodeBaseInvalid=Pembantu memulangkan URI CodeBase yang tidak sah.
 english.CodeBaseEmpty=The helper returned an empty CodeBase URI.
 spanish.CodeBaseEmpty=El helper devolvió un CodeBase URI vacío.
+dutch.CodeBaseEmpty=De helper gaf een lege CodeBase-URI terug.
+malay.CodeBaseEmpty=Pembantu memulangkan URI CodeBase yang kosong.
 english.ActivationFailed=The installed add-in could not be activated through its CLSID. An antivirus or a policy may be blocking per-user COM registration. Details in the installation log (Setup Log*.txt in the TEMP folder).
 spanish.ActivationFailed=El add-in instalado no pudo activarse mediante su CLSID. Puede que un antivirus o una directiva bloquee el registro COM por usuario. Detalles en el log de instalación (Setup Log*.txt en la carpeta TEMP).
+dutch.ActivationFailed=De geïnstalleerde invoegtoepassing kon niet via haar CLSID worden geactiveerd. Mogelijk blokkeert een antivirusprogramma of een beleid de COM-registratie per gebruiker. Details in het installatielogboek (Setup Log*.txt in de map TEMP).
+malay.ActivationFailed=Add-in yang dipasang tidak dapat diaktifkan melalui CLSIDnya. Antivirus atau dasar mungkin menyekat pendaftaran COM bagi setiap pengguna. Butiran dalam log pemasangan (Setup Log*.txt dalam folder TEMP).
 
 [Files]
 Source: "{#BuildOutputDir}\SE_HardwareInserter.AddIn.dll"; DestDir: "{app}"; Flags: ignoreversion

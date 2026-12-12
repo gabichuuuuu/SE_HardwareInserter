@@ -120,14 +120,20 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 UpdateState.Downloading => T(
                     $"Downloading and checking version {version}...",
-                    $"Descargando y comprobando la versión {version}..."),
+                    $"Descargando y comprobando la versión {version}...",
+                    $"Versie {version} wordt gedownload en gecontroleerd...",
+                    $"Memuat turun dan menyemak versi {version}..."),
                 UpdateState.Scheduled => T(
                     $"Version {version} will be installed when Solid Edge closes.",
-                    $"La versión {version} se instalará al cerrar Solid Edge."),
+                    $"La versión {version} se instalará al cerrar Solid Edge.",
+                    $"Versie {version} wordt geïnstalleerd wanneer Solid Edge sluit.",
+                    $"Versi {version} akan dipasang apabila Solid Edge ditutup."),
                 UpdateState.Failed => T(
                     $"Version {version} could not be prepared: {_updates.FailureMessage} You can download it from “Release notes”.",
-                    $"No se pudo preparar la versión {version}: {_updates.FailureMessage} Puede descargarla desde «Novedades»."),
-                _ => T($"There is a new version: {version}.", $"Hay una versión nueva: {version}."),
+                    $"No se pudo preparar la versión {version}: {_updates.FailureMessage} Puede descargarla desde «Novedades».",
+                    $"Versie {version} kon niet worden voorbereid: {_updates.FailureMessage} U kunt deze downloaden via „Wat is er nieuw”.",
+                    $"Versi {version} tidak dapat disediakan: {_updates.FailureMessage} Anda boleh memuat turunnya daripada “Nota keluaran”."),
+                _ => T($"There is a new version: {version}.", $"Hay una versión nueva: {version}.", $"Er is een nieuwe versie: {version}.", $"Terdapat versi baharu: {version}."),
             };
         }
 
@@ -149,7 +155,7 @@ namespace SE_HardwareInserter.AddIn.UI
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
             {
-                ErrorStatus = T("The browser could not be opened: ", "No se pudo abrir el navegador: ") +
+                ErrorStatus = T("The browser could not be opened: ", "No se pudo abrir el navegador: ", "De browser kon niet worden geopend: ", "Pelayar tidak dapat dibuka: ") +
                     UpdateClient.ReleasePageUri(manifest);
             }
         }
@@ -190,7 +196,9 @@ namespace SE_HardwareInserter.AddIn.UI
                 {
                     Status = T(
                         $"{_library.Items.Count} .par file(s) in the library.",
-                        $"{_library.Items.Count} archivo(s) .par en la librería.");
+                        $"{_library.Items.Count} archivo(s) .par en la librería.",
+                        $"{_library.Items.Count} .par-bestand(en) in de bibliotheek.",
+                        $"{_library.Items.Count} fail .par dalam pustaka.");
                 }
             }
             UpdateUiState();
@@ -293,7 +301,9 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 Description = T(
                     "Select the root folder of the hardware library (.par)",
-                    "Seleccione la carpeta raíz de la librería de hardware (.par)"),
+                    "Seleccione la carpeta raíz de la librería de hardware (.par)",
+                    "Selecteer de hoofdmap van de hardwarebibliotheek (.par)",
+                    "Pilih folder akar pustaka perkakasan (.par)"),
                 ShowNewFolderButton = false,
             })
             {
@@ -305,7 +315,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
 
                 // El escaneo corre fuera del hilo de Solid Edge; el árbol cambia al terminar.
-                Status = T("Reading the library...", "Leyendo la librería...");
+                Status = T("Reading the library...", "Leyendo la librería...", "Bibliotheek wordt gelezen...", "Membaca pustaka...");
                 _awaitingLibrary = true;
                 _library.ChangeRoot(dialog.SelectedPath);
             }
@@ -357,7 +367,7 @@ namespace SE_HardwareInserter.AddIn.UI
         {
             if (_busy || _pendingInsertion != null) return;
             ClearHoles();
-            Status = T("Hole list cleared.", "Lista de agujeros vaciada.");
+            Status = T("Hole list cleared.", "Lista de agujeros vaciada.", "Lijst met gaten gewist.", "Senarai lubang dikosongkan.");
         }
 
         private void DetectButton_Click(object sender, RoutedEventArgs e)
@@ -380,17 +390,23 @@ namespace SE_HardwareInserter.AddIn.UI
                 Status = byPart
                     ? T(
                         "Click the parts that have holes. Right-click or press Enter to finish.",
-                        "Haga clic en las piezas con agujeros. Clic derecho o Intro para terminar.")
+                        "Haga clic en las piezas con agujeros. Clic derecho o Intro para terminar.",
+                        "Klik op de onderdelen met gaten. Klik met de rechtermuisknop of druk op Enter om te voltooien.",
+                        "Klik pada bahagian yang mempunyai lubang. Klik kanan atau tekan Enter untuk selesai.")
                     : T(
                         "Click a face of each hole; the holes of its feature are taken. " +
                         "Right-click or press Enter to finish.",
                         "Haga clic en una cara de cada agujero; se toman los agujeros de su operación. " +
-                        "Clic derecho o Intro para terminar.");
+                        "Clic derecho o Intro para terminar.",
+                        "Klik op een vlak van elk gat; de gaten van de bijbehorende feature worden genomen. " +
+                        "Klik met de rechtermuisknop of druk op Enter om te voltooien.",
+                        "Klik pada muka setiap lubang; lubang-lubang cirinya diambil. " +
+                        "Klik kanan atau tekan Enter untuk selesai.");
             }
             catch (Exception ex)
             {
                 StopLocate();
-                ErrorStatus = T("Detection could not be started: ", "No se pudo iniciar la detección: ") + ex.Message;
+                ErrorStatus = T("Detection could not be started: ", "No se pudo iniciar la detección: ", "De detectie kon niet worden gestart: ", "Pengesanan tidak dapat dimulakan: ") + ex.Message;
             }
         }
 
@@ -430,18 +446,22 @@ namespace SE_HardwareInserter.AddIn.UI
                 Status = wasGuided
                     ? T(
                         "Face selection interrupted. Click “Select faces” to continue, or “Cancel”.",
-                        "Selección de caras interrumpida. Pulse «Seleccionar caras» para continuar, o «Cancelar».")
+                        "Selección de caras interrumpida. Pulse «Seleccionar caras» para continuar, o «Cancelar».",
+                        "Vlakselectie onderbroken. Klik op „Vlakken selecteren” om verder te gaan, of op „Annuleren”.",
+                        "Pemilihan muka terganggu. Klik “Pilih muka” untuk meneruskan, atau “Batal”.")
                     : DescribeDetectionEnd();
             }));
         }
 
         private string DescribeDetectionEnd()
         {
-            if (_holes.Count == 0) return T("Detection finished with no holes.", "Detección terminada sin agujeros.");
+            if (_holes.Count == 0) return T("Detection finished with no holes.", "Detección terminada sin agujeros.", "Detectie voltooid zonder gaten.", "Pengesanan selesai tanpa lubang.");
             var fit = DescribeFit();
             return T(
                     $"Detection finished: {_holes.Count} hole(s). Choose the hardware and click “Accept”.",
-                    $"Detección terminada: {_holes.Count} agujero(s). Elija el hardware y pulse «Aceptar».") +
+                    $"Detección terminada: {_holes.Count} agujero(s). Elija el hardware y pulse «Aceptar».",
+                    $"Detectie voltooid: {_holes.Count} gat(en). Kies de hardware en klik op „Accepteren”.",
+                    $"Pengesanan selesai: {_holes.Count} lubang. Pilih perkakasan dan klik “Terima”.") +
                 (fit.Length > 0 ? " " + fit : string.Empty);
         }
 
@@ -461,19 +481,25 @@ namespace SE_HardwareInserter.AddIn.UI
                 var occupiedNote = occupied > 0
                     ? T(
                         $" {occupied} hole(s) skipped because they already have hardware.",
-                        $" {occupied} agujero(s) omitido(s) porque ya tienen hardware.")
+                        $" {occupied} agujero(s) omitido(s) porque ya tienen hardware.",
+                        $" {occupied} gat(en) overgeslagen omdat er al hardware in zit.",
+                        $" {occupied} lubang dilangkau kerana sudah mempunyai perkakasan.")
                     : string.Empty;
                 if (found.Count == 0)
                 {
                     Status = occupied > 0
                         ? T(
                             $"All those holes ({occupied}) already have hardware placed.",
-                            $"Todos esos agujeros ({occupied}) ya tienen hardware colocado.")
+                            $"Todos esos agujeros ({occupied}) ya tienen hardware colocado.",
+                            $"In al die gaten ({occupied}) is al hardware geplaatst.",
+                            $"Semua lubang itu ({occupied}) sudah mempunyai perkakasan.")
                         : ScopePartRadio.IsChecked == true
-                            ? T("That part has no cylindrical holes.", "Esa pieza no tiene agujeros cilíndricos.")
+                            ? T("That part has no cylindrical holes.", "Esa pieza no tiene agujeros cilíndricos.", "Dat onderdeel heeft geen cilindrische gaten.", "Bahagian itu tidak mempunyai lubang silinder.")
                             : T(
                                 "That feature contains no holes. Click the wall of the hole or use “Part”.",
-                                "Esa operación no contiene agujeros. Haga clic en la pared del agujero o use «Pieza».");
+                                "Esa operación no contiene agujeros. Haga clic en la pared del agujero o use «Pieza».",
+                                "Die feature bevat geen gaten. Klik op de wand van het gat of gebruik „Onderdeel”.",
+                                "Ciri itu tidak mengandungi lubang. Klik pada dinding lubang atau gunakan “Bahagian”.");
                     return;
                 }
 
@@ -505,14 +531,14 @@ namespace SE_HardwareInserter.AddIn.UI
                 UpdateUiState();
                 var fit = DescribeFit();
                 Status = (added == 0
-                        ? T("Those holes were already in the list.", "Esos agujeros ya estaban en la lista.")
-                        : T($"{added} hole(s) added.", $"{added} agujero(s) añadido(s).")) +
+                        ? T("Those holes were already in the list.", "Esos agujeros ya estaban en la lista.", "Die gaten stonden al in de lijst.", "Lubang-lubang itu sudah ada dalam senarai.")
+                        : T($"{added} hole(s) added.", $"{added} agujero(s) añadido(s).", $"{added} gat(en) toegevoegd.", $"{added} lubang ditambah.")) +
                     occupiedNote +
                     (fit.Length > 0 ? " " + fit : string.Empty);
             }
             catch (Exception ex)
             {
-                ErrorStatus = T("No holes were detected: ", "No se detectaron agujeros: ") + ex.Message;
+                ErrorStatus = T("No holes were detected: ", "No se detectaron agujeros: ", "Er zijn geen gaten gedetecteerd: ", "Tiada lubang dikesan: ") + ex.Message;
             }
         }
 
@@ -597,18 +623,24 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 return T(
                     "Reading the diameter of the library hardware...",
-                    "Leyendo el diámetro del hardware de la librería...");
+                    "Leyendo el diámetro del hardware de la librería...",
+                    "De diameter van de hardware in de bibliotheek wordt gelezen...",
+                    "Membaca diameter perkakasan dalam pustaka...");
             }
 
             var diameter = group.DiameterMm.ToString("0.##");
             var text = T(
                 $"{_fittingCount} library item(s) fit Ø{diameter}.",
-                $"{_fittingCount} elemento(s) de la librería encajan en Ø{diameter}.");
+                $"{_fittingCount} elemento(s) de la librería encajan en Ø{diameter}.",
+                $"{_fittingCount} bibliotheekitem(s) passen in Ø{diameter}.",
+                $"{_fittingCount} item pustaka muat pada Ø{diameter}.");
             if (_unknownDiameterCount > 0)
             {
                 text += T(
                     $" {_unknownDiameterCount} do not declare their diameter (check “Show the whole library” to see them).",
-                    $" {_unknownDiameterCount} no declaran su diámetro (marque «Mostrar toda la librería» para verlos).");
+                    $" {_unknownDiameterCount} no declaran su diámetro (marque «Mostrar toda la librería» para verlos).",
+                    $" {_unknownDiameterCount} geven hun diameter niet op (vink „Hele bibliotheek tonen” aan om ze te zien).",
+                    $" {_unknownDiameterCount} tidak menyatakan diameternya (tandakan “Papar seluruh pustaka” untuk melihatnya).");
             }
             return text;
         }
@@ -687,7 +719,7 @@ namespace SE_HardwareInserter.AddIn.UI
             catch (Exception ex)
             {
                 LogError(operationId, "drag", "Falló la preparación del arrastre.", ex, assemblyFullName, "unavailable");
-                ErrorStatus = T("The drag could not be prepared: ", "No se pudo preparar el arrastre: ") + ex.Message;
+                ErrorStatus = T("The drag could not be prepared: ", "No se pudo preparar el arrastre: ", "Het slepen kon niet worden voorbereid: ", "Seretan tidak dapat disediakan: ") + ex.Message;
                 return;
             }
             finally
@@ -702,7 +734,9 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 Status = T(
                     $"{fileName} is ready in Hardware. Drag it again to the assembly window.",
-                    $"{fileName} está listo en Hardware. Vuelva a arrastrarlo hasta la ventana del ensamblaje.");
+                    $"{fileName} está listo en Hardware. Vuelva a arrastrarlo hasta la ventana del ensamblaje.",
+                    $"{fileName} staat klaar in Hardware. Sleep het opnieuw naar het venster van de samenstelling.",
+                    $"{fileName} sudah sedia dalam Hardware. Seret sekali lagi ke tetingkap pemasangan.");
                 return;
             }
 
@@ -711,20 +745,24 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 Status = T(
                     $"Drop {fileName} on the assembly window.",
-                    $"Suelte {fileName} en la ventana del ensamblaje.");
+                    $"Suelte {fileName} en la ventana del ensamblaje.",
+                    $"Zet {fileName} neer in het venster van de samenstelling.",
+                    $"Lepaskan {fileName} pada tetingkap pemasangan.");
                 var data = new DataObject(DataFormats.FileDrop, new[] { localCopy.LocalPath });
                 var effect = DragDrop.DoDragDrop(LibraryTree, data, DragDropEffects.Copy | DragDropEffects.Link);
                 LogInfo(operationId, "drag", "Arrastre terminado con efecto " + effect + ".", assemblyFullName, localCopy.Sha256);
                 Status = effect == DragDropEffects.None
-                    ? T("Drag canceled; nothing was inserted.", "Arrastre cancelado; no se insertó nada.")
+                    ? T("Drag canceled; nothing was inserted.", "Arrastre cancelado; no se insertó nada.", "Slepen geannuleerd; er is niets ingevoegd.", "Seretan dibatalkan; tiada apa-apa yang dimasukkan.")
                     : T(
                         $"Solid Edge received {fileName}. Finish the placement in Solid Edge.",
-                        $"Solid Edge recibió {fileName}. Termine la colocación en Solid Edge.");
+                        $"Solid Edge recibió {fileName}. Termine la colocación en Solid Edge.",
+                        $"Solid Edge heeft {fileName} ontvangen. Voltooi de plaatsing in Solid Edge.",
+                        $"Solid Edge telah menerima {fileName}. Selesaikan peletakan dalam Solid Edge.");
             }
             catch (Exception ex)
             {
                 LogError(operationId, "drag", "Falló el arrastre.", ex, assemblyFullName, localCopy.Sha256);
-                ErrorStatus = T("Drag error: ", "Error al arrastrar: ") + ex.Message;
+                ErrorStatus = T("Drag error: ", "Error al arrastrar: ", "Fout bij slepen: ", "Ralat semasa menyeret: ") + ex.Message;
             }
             finally
             {
@@ -760,7 +798,9 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 Status = T(
                     "Detect holes and choose a library item.",
-                    "Detecte agujeros y elija un elemento de la librería.");
+                    "Detecte agujeros y elija un elemento de la librería.",
+                    "Detecteer gaten en kies een item uit de bibliotheek.",
+                    "Kesan lubang dan pilih item daripada pustaka.");
                 return;
             }
 
@@ -798,7 +838,7 @@ namespace SE_HardwareInserter.AddIn.UI
             }
         }
 
-        private static string PlacementErrorPrefix => T("Placement error", "Error al colocar");
+        private static string PlacementErrorPrefix => T("Placement error", "Error al colocar", "Fout bij plaatsen", "Ralat peletakan");
 
         /// <summary>
         /// Copia el hardware junto al ensamblaje fuera del hilo de Solid Edge. Devuelve null si la
@@ -811,7 +851,9 @@ namespace SE_HardwareInserter.AddIn.UI
         {
             Status = T(
                 "Copying and verifying the hardware file...",
-                "Copiando y verificando el archivo de hardware...");
+                "Copiando y verificando el archivo de hardware...",
+                "Het hardwarebestand wordt gekopieerd en gecontroleerd...",
+                "Menyalin dan mengesahkan fail perkakasan...");
             LogInfo(operationId, "copy", "Comienza la copia local de hardware.", identity.FullName, "unavailable");
             var assemblyDirectory = identity.Directory;
             var targetName = GetTargetFileName(item);
@@ -836,7 +878,9 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 throw new InvalidOperationException(T(
                     "The active assembly changed during the copy. Nothing was inserted; try again in the current assembly.",
-                    "El ensamblaje activo cambió durante la copia. No se insertó ningún elemento; vuelva a intentarlo en el ensamblaje actual."));
+                    "El ensamblaje activo cambió durante la copia. No se insertó ningún elemento; vuelva a intentarlo en el ensamblaje actual.",
+                    "De actieve samenstelling is tijdens het kopiëren gewijzigd. Er is niets ingevoegd; probeer het opnieuw in de huidige samenstelling.",
+                    "Pemasangan aktif berubah semasa penyalinan. Tiada apa-apa yang dimasukkan; cuba lagi dalam pemasangan semasa."));
             }
             return localCopy;
         }
@@ -938,18 +982,24 @@ namespace SE_HardwareInserter.AddIn.UI
 
             var text = T(
                 $"Placed {batch.Placed} of {batch.Total}: {batch.Item.Filename}.",
-                $"Colocados {batch.Placed} de {batch.Total}: {batch.Item.Filename}.");
+                $"Colocados {batch.Placed} de {batch.Total}: {batch.Item.Filename}.",
+                $"{batch.Placed} van {batch.Total} geplaatst: {batch.Item.Filename}.",
+                $"{batch.Placed} daripada {batch.Total} diletakkan: {batch.Item.Filename}.");
             if (batch.WithoutSupport > 0)
             {
                 text += T(
                     $" {batch.WithoutSupport} without a flat support face (not placed).",
-                    $" {batch.WithoutSupport} sin cara plana de apoyo (no se colocan).");
+                    $" {batch.WithoutSupport} sin cara plana de apoyo (no se colocan).",
+                    $" {batch.WithoutSupport} zonder vlak steunvlak (niet geplaatst).",
+                    $" {batch.WithoutSupport} tanpa muka sokongan rata (tidak diletakkan).");
             }
             if (batch.Failures.Count > 0)
             {
                 text += T(
                     $" {batch.Failures.Count} failed: {batch.Failures[0]}",
-                    $" {batch.Failures.Count} con error: {batch.Failures[0]}");
+                    $" {batch.Failures.Count} con error: {batch.Failures[0]}",
+                    $" {batch.Failures.Count} mislukt: {batch.Failures[0]}",
+                    $" {batch.Failures.Count} gagal: {batch.Failures[0]}");
             }
             batch.Dispose();
             _guidedPicker?.Dispose();
@@ -974,17 +1024,23 @@ namespace SE_HardwareInserter.AddIn.UI
             _guidedPicker?.Dispose();
             _guidedPicker = new GuidedFacePicker();
             var reason = resolution == AutomaticResolution.Ambiguous
-                ? T("The geometry of this hardware is ambiguous.", "La geometría de este hardware es ambigua.")
+                ? T("The geometry of this hardware is ambiguous.", "La geometría de este hardware es ambigua.", "De geometrie van deze hardware is dubbelzinnig.", "Geometri perkakasan ini tidak jelas.")
                 : T(
                     "The shank and the seat of this hardware were not recognized.",
-                    "No se reconocieron el vástago y el asiento de este hardware.");
+                    "No se reconocieron el vástago y el asiento de este hardware.",
+                    "De schacht en het zitvlak van deze hardware zijn niet herkend.",
+                    "Batang dan dudukan perkakasan ini tidak dikenali.");
             GuidedInstructionsText.Text =
                 reason + (string.IsNullOrWhiteSpace(details) ? string.Empty : " " + details) +
                 T(
                     " In Solid Edge, click the cylindrical face of the shank and then the flat seat face " +
                     "of the part just inserted. The same faces will be used for the remaining holes.",
                     " Haga clic en Solid Edge sobre la cara cilíndrica del vástago y después sobre la cara " +
-                    "plana de asiento de la pieza recién insertada. Se usarán las mismas caras en el resto de agujeros.");
+                    "plana de asiento de la pieza recién insertada. Se usarán las mismas caras en el resto de agujeros.",
+                    " Klik in Solid Edge op het cilindrische vlak van de schacht en daarna op het vlakke zitvlak " +
+                    "van het zojuist ingevoegde onderdeel. Dezelfde vlakken worden gebruikt voor de overige gaten.",
+                    " Dalam Solid Edge, klik muka silinder batang dan kemudian muka dudukan yang rata " +
+                    "pada bahagian yang baru dimasukkan. Muka yang sama akan digunakan untuk lubang yang selebihnya.");
             try
             {
                 StartLocate(LocateTarget.Face, guidedFaces: true);
@@ -994,17 +1050,21 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 StopLocate();
                 ErrorStatus = FaceSelectionFailedPrefix + ex.Message +
-                    T(" Click “Select faces” to retry.", " Pulse «Seleccionar caras» para reintentar.");
+                    T(" Click “Select faces” to retry.", " Pulse «Seleccionar caras» para reintentar.", " Klik op „Vlakken selecteren” om het opnieuw te proberen.", " Klik “Pilih muka” untuk mencuba lagi.");
             }
         }
 
         private static string WaitingForShankText => T(
             "Waiting for the cylindrical face of the shank...",
-            "Esperando la cara cilíndrica del vástago...");
+            "Esperando la cara cilíndrica del vástago...",
+            "Wachten op het cilindrische vlak van de schacht...",
+            "Menunggu muka silinder batang...");
 
         private static string FaceSelectionFailedPrefix => T(
             "Face selection could not be started: ",
-            "No se pudo activar la selección de caras: ");
+            "No se pudo activar la selección de caras: ",
+            "De vlakselectie kon niet worden gestart: ",
+            "Pemilihan muka tidak dapat dimulakan: ");
 
         private void OnGuidedFaceLocated(object located)
         {
@@ -1028,7 +1088,9 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 Status = T(
                     "Shank selected. Now click the flat seat face.",
-                    "Vástago seleccionado. Ahora haga clic en la cara plana de asiento.");
+                    "Vástago seleccionado. Ahora haga clic en la cara plana de asiento.",
+                    "Schacht geselecteerd. Klik nu op het vlakke zitvlak.",
+                    "Batang dipilih. Sekarang klik muka dudukan yang rata.");
                 return;
             }
 
@@ -1065,7 +1127,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 AbortBatch();
                 HandlePendingInsertionFailure(
                     ex,
-                    T("The relationships could not be applied", "No se pudieron aplicar las restricciones"),
+                    T("The relationships could not be applied", "No se pudieron aplicar las restricciones", "De relaties konden niet worden toegepast", "Hubungan tidak dapat digunakan"),
                     batch.AssemblyFullName,
                     batch.Sha256);
             }
@@ -1112,7 +1174,7 @@ namespace SE_HardwareInserter.AddIn.UI
             var item = GetSelectedLibraryItem();
             if (item == null)
             {
-                Status = T("Choose the new hardware in the tree.", "Elija en el árbol el hardware nuevo.");
+                Status = T("Choose the new hardware in the tree.", "Elija en el árbol el hardware nuevo.", "Kies de nieuwe hardware in de boom.", "Pilih perkakasan baharu dalam pepohon.");
                 return;
             }
 
@@ -1134,37 +1196,45 @@ namespace SE_HardwareInserter.AddIn.UI
                 {
                     ErrorStatus = T(
                         "In Solid Edge, select the parts to replace (parts placed directly in the assembly).",
-                        "Seleccione en Solid Edge las piezas que quiere reemplazar (piezas directas del ensamblaje).");
+                        "Seleccione en Solid Edge las piezas que quiere reemplazar (piezas directas del ensamblaje).",
+                        "Selecteer in Solid Edge de onderdelen die u wilt vervangen (onderdelen die rechtstreeks in de samenstelling staan).",
+                        "Dalam Solid Edge, pilih bahagian yang hendak diganti (bahagian yang diletakkan terus dalam pemasangan).");
                 }
                 else if (result.Failed > 0 || result.UnsolvedRelations > 0 || result.LostRelations > 0)
                 {
                     var text = T(
                         $"Replaced {result.Replaced} with {newName}.",
-                        $"Reemplazadas {result.Replaced} por {newName}.");
+                        $"Reemplazadas {result.Replaced} por {newName}.",
+                        $"{result.Replaced} vervangen door {newName}.",
+                        $"{result.Replaced} diganti dengan {newName}.");
                     if (result.Failed > 0)
                     {
-                        text += T($" Solid Edge rejected {result.Failed}.", $" Solid Edge rechazó {result.Failed}.");
+                        text += T($" Solid Edge rejected {result.Failed}.", $" Solid Edge rechazó {result.Failed}.", $" Solid Edge heeft er {result.Failed} geweigerd.", $" Solid Edge menolak {result.Failed}.");
                     }
                     if (result.LostRelations > 0) text += LostRelationsText(result.LostRelations);
                     if (result.UnsolvedRelations > 0) text += UnsolvedRelationsText(result.UnsolvedRelations);
-                    ErrorStatus = text + T(" Check them in PathFinder.", " Revíselas en el PathFinder.");
+                    ErrorStatus = text + T(" Check them in PathFinder.", " Revíselas en el PathFinder.", " Controleer ze in PathFinder.", " Semaknya dalam PathFinder.");
                 }
                 else
                 {
                     Status = T(
                             $"Replaced {result.Replaced} part(s) with {newName}; relationships solved.",
-                            $"Reemplazadas {result.Replaced} pieza(s) por {newName}; relaciones resueltas.") +
+                            $"Reemplazadas {result.Replaced} pieza(s) por {newName}; relaciones resueltas.",
+                            $"{result.Replaced} onderdeel/onderdelen vervangen door {newName}; relaties opgelost.",
+                            $"{result.Replaced} bahagian diganti dengan {newName}; hubungan diselesaikan.") +
                         (result.Skipped > 0
                             ? T(
                                 $" {result.Skipped} item(s) that are not direct parts were ignored.",
-                                $" Se ignoraron {result.Skipped} elemento(s) que no son piezas directas.")
+                                $" Se ignoraron {result.Skipped} elemento(s) que no son piezas directas.",
+                                $" {result.Skipped} item(s) die geen rechtstreekse onderdelen zijn, zijn genegeerd.",
+                                $" {result.Skipped} item yang bukan bahagian langsung telah diabaikan.")
                             : string.Empty);
                 }
             }
             catch (Exception ex)
             {
                 LogError(operationId, "replace", "Falló el reemplazo de hardware.", ex, assemblyFullName, "unavailable");
-                ErrorStatus = T("Replace error: ", "Error al reemplazar: ") + ex.Message;
+                ErrorStatus = T("Replace error: ", "Error al reemplazar: ", "Fout bij vervangen: ", "Ralat semasa menggantikan: ") + ex.Message;
             }
             finally
             {
@@ -1174,11 +1244,15 @@ namespace SE_HardwareInserter.AddIn.UI
 
         private static string LostRelationsText(int count) => T(
             $" {count} relationship(s) were lost.",
-            $" Se perdieron {count} relación(es).");
+            $" Se perdieron {count} relación(es).",
+            $" {count} relatie(s) zijn verloren gegaan.",
+            $" {count} hubungan telah hilang.");
 
         private static string UnsolvedRelationsText(int count) => T(
             $" {count} relationship(s) unsolved.",
-            $" {count} relación(es) sin resolver.");
+            $" {count} relación(es) sin resolver.",
+            $" {count} relatie(s) niet opgelost.",
+            $" {count} hubungan tidak diselesaikan.");
 
         private void RenameButton_Click(object sender, RoutedEventArgs e)
         {
@@ -1189,7 +1263,9 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 ErrorStatus = T(
                     "Type the new name in “Save as” and select in Solid Edge the part to rename.",
-                    "Escriba el nombre nuevo en «Guardar como» y seleccione en Solid Edge la pieza que quiere renombrar.");
+                    "Escriba el nombre nuevo en «Guardar como» y seleccione en Solid Edge la pieza que quiere renombrar.",
+                    "Typ de nieuwe naam bij „Opslaan als” en selecteer in Solid Edge het onderdeel dat u wilt hernoemen.",
+                    "Taip nama baharu dalam “Simpan sebagai” dan pilih dalam Solid Edge bahagian yang hendak dinamakan semula.");
                 return;
             }
 
@@ -1203,13 +1279,17 @@ namespace SE_HardwareInserter.AddIn.UI
                 {
                     ErrorStatus = T(
                         "In Solid Edge, select the hardware part to rename (a part placed directly in the assembly).",
-                        "Seleccione en Solid Edge la pieza de hardware que quiere renombrar (pieza directa del ensamblaje).");
+                        "Seleccione en Solid Edge la pieza de hardware que quiere renombrar (pieza directa del ensamblaje).",
+                        "Selecteer in Solid Edge het hardwareonderdeel dat u wilt hernoemen (een onderdeel dat rechtstreeks in de samenstelling staat).",
+                        "Dalam Solid Edge, pilih bahagian perkakasan yang hendak dinamakan semula (bahagian yang diletakkan terus dalam pemasangan).");
                     return;
                 }
 
                 var text = T(
                     $"{result.OldFileName} is now {result.NewFileName} in {result.Renamed} part(s).",
-                    $"{result.OldFileName} ahora es {result.NewFileName} en {result.Renamed} pieza(s).");
+                    $"{result.OldFileName} ahora es {result.NewFileName} en {result.Renamed} pieza(s).",
+                    $"{result.OldFileName} heet nu {result.NewFileName} in {result.Renamed} onderdeel/onderdelen.",
+                    $"{result.OldFileName} kini {result.NewFileName} dalam {result.Renamed} bahagian.");
                 if (result.LostRelations > 0 || result.UnsolvedRelations > 0 || result.StillOld > 0)
                 {
                     if (result.LostRelations > 0) text += LostRelationsText(result.LostRelations);
@@ -1218,15 +1298,19 @@ namespace SE_HardwareInserter.AddIn.UI
                     {
                         text += T(
                             $" {result.StillOld} part(s) still have the previous name.",
-                            $" {result.StillOld} pieza(s) siguen con el nombre anterior.");
+                            $" {result.StillOld} pieza(s) siguen con el nombre anterior.",
+                            $" {result.StillOld} onderdeel/onderdelen hebben nog de vorige naam.",
+                            $" {result.StillOld} bahagian masih menggunakan nama sebelumnya.");
                     }
-                    ErrorStatus = text + T(" Check it in PathFinder.", " Revíselo en el PathFinder.");
+                    ErrorStatus = text + T(" Check it in PathFinder.", " Revíselo en el PathFinder.", " Controleer het in PathFinder.", " Semaknya dalam PathFinder.");
                 }
                 else
                 {
                     Status = text + T(
                         $" Relationships solved. Save the assembly; {result.OldFileName} stays in Hardware in case another assembly uses it.",
-                        $" Relaciones resueltas. Guarde el ensamblaje; {result.OldFileName} sigue en Hardware por si lo usa otro ensamblaje.");
+                        $" Relaciones resueltas. Guarde el ensamblaje; {result.OldFileName} sigue en Hardware por si lo usa otro ensamblaje.",
+                        $" Relaties opgelost. Sla de samenstelling op; {result.OldFileName} blijft in Hardware voor het geval een andere samenstelling het gebruikt.",
+                        $" Hubungan diselesaikan. Simpan pemasangan; {result.OldFileName} kekal dalam Hardware sekiranya pemasangan lain menggunakannya.");
                 }
             }
             catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is InvalidOperationException)
@@ -1238,7 +1322,7 @@ namespace SE_HardwareInserter.AddIn.UI
             catch (Exception ex)
             {
                 LogError(operationId, "rename", "Falló el renombrado de hardware.", ex, "unavailable", "unavailable");
-                ErrorStatus = T("Rename error: ", "Error al renombrar: ") + ex.Message;
+                ErrorStatus = T("Rename error: ", "Error al renombrar: ", "Fout bij hernoemen: ", "Ralat semasa menamakan semula: ") + ex.Message;
             }
             finally
             {
@@ -1260,14 +1344,16 @@ namespace SE_HardwareInserter.AddIn.UI
                 AbortBatch();
                 Status = T(
                     "Part kept without relationships; the remaining holes stay in the list.",
-                    "Pieza conservada sin restricciones; el resto de agujeros sigue en la lista.");
+                    "Pieza conservada sin restricciones; el resto de agujeros sigue en la lista.",
+                    "Onderdeel behouden zonder relaties; de overige gaten blijven in de lijst.",
+                    "Bahagian dikekalkan tanpa hubungan; lubang yang selebihnya kekal dalam senarai.");
             }
             catch (Exception ex)
             {
                 AbortBatch();
                 HandlePendingInsertionFailure(
                     ex,
-                    T("The free insertion could not be kept", "No se pudo conservar la inserción libre"),
+                    T("The free insertion could not be kept", "No se pudo conservar la inserción libre", "De vrije invoeging kon niet worden behouden", "Pemasukan bebas tidak dapat dikekalkan"),
                     pendingInsertion.AssemblyFullName,
                     "unavailable");
             }
@@ -1293,7 +1379,9 @@ namespace SE_HardwareInserter.AddIn.UI
                     AbortBatch();
                     Status = T(
                         "Placement canceled; the temporary part was removed.",
-                        "Colocación cancelada; la pieza provisional se eliminó.");
+                        "Colocación cancelada; la pieza provisional se eliminó.",
+                        "Plaatsing geannuleerd; het tijdelijke onderdeel is verwijderd.",
+                        "Peletakan dibatalkan; bahagian sementara telah dialih keluar.");
                 }
             }
             catch (Exception ex)
@@ -1304,7 +1392,11 @@ namespace SE_HardwareInserter.AddIn.UI
                     "The temporary occurrence could not be removed. Click “Cancel” to retry " +
                     "or delete it by hand in Solid Edge before closing.",
                     "La occurrence provisional no pudo eliminarse. Pulse «Cancelar» para reintentar " +
-                    "o elimínela manualmente en Solid Edge antes de cerrar.");
+                    "o elimínela manualmente en Solid Edge antes de cerrar.",
+                    "De tijdelijke occurrence kon niet worden verwijderd. Klik op „Annuleren” om het opnieuw te proberen " +
+                    "of verwijder deze handmatig in Solid Edge voordat u afsluit.",
+                    "Occurrence sementara tidak dapat dialih keluar. Klik “Batal” untuk mencuba lagi " +
+                    "atau padamkannya secara manual dalam Solid Edge sebelum menutup.");
                 LogError(
                     pendingInsertion.OperationId,
                     "rollback-incomplete",
@@ -1315,7 +1407,9 @@ namespace SE_HardwareInserter.AddIn.UI
                 ErrorStatus = FormatInsertionError(
                     T(
                         "The insertion could not be fully canceled",
-                        "No se pudo cancelar completamente la inserción"),
+                        "No se pudo cancelar completamente la inserción",
+                        "De invoeging kon niet volledig worden geannuleerd",
+                        "Pemasukan tidak dapat dibatalkan sepenuhnya"),
                     ex);
             }
             finally
@@ -1370,7 +1464,11 @@ namespace SE_HardwareInserter.AddIn.UI
                     "The temporary occurrence is still in the assembly. Click “Cancel” to retry " +
                     "the cleanup or delete it by hand in Solid Edge.",
                     "La occurrence provisional sigue en el ensamblaje. Pulse «Cancelar» para reintentar " +
-                    "la limpieza o elimínela manualmente en Solid Edge.");
+                    "la limpieza o elimínela manualmente en Solid Edge.",
+                    "De tijdelijke occurrence staat nog in de samenstelling. Klik op „Annuleren” om het opruimen opnieuw " +
+                    "te proberen of verwijder deze handmatig in Solid Edge.",
+                    "Occurrence sementara masih ada dalam pemasangan. Klik “Batal” untuk mencuba pembersihan " +
+                    "sekali lagi atau padamkannya secara manual dalam Solid Edge.");
                 LogError(
                     pendingInsertion.OperationId,
                     "cleanup-incomplete",
@@ -1380,7 +1478,9 @@ namespace SE_HardwareInserter.AddIn.UI
                     sha256);
                 ErrorStatus = FormatInsertionError(messagePrefix, exception) + T(
                     " The session stays available to retry with “Cancel”.",
-                    " La sesión permanece disponible para reintentar con «Cancelar».");
+                    " La sesión permanece disponible para reintentar con «Cancelar».",
+                    " De sessie blijft beschikbaar om het opnieuw te proberen met „Annuleren”.",
+                    " Sesi kekal tersedia untuk mencuba lagi dengan “Batal”.");
                 return;
             }
 
@@ -1422,8 +1522,8 @@ namespace SE_HardwareInserter.AddIn.UI
             LibraryTree.IsEnabled = normalControlsEnabled;
             DetectButton.IsEnabled = normalControlsEnabled;
             DetectButton.Content = detecting
-                ? T("Finish detection", "Terminar detección")
-                : T("Detect holes", "Detectar agujeros");
+                ? T("Finish detection", "Terminar detección", "Detectie voltooien", "Selesaikan pengesanan")
+                : T("Detect holes", "Detectar agujeros", "Gaten detecteren", "Kesan lubang");
             ScopeFeatureRadio.IsEnabled = normalControlsEnabled && !detecting;
             ScopePartRadio.IsEnabled = normalControlsEnabled && !detecting;
             HoleGroupsList.IsEnabled = normalControlsEnabled;
@@ -1441,13 +1541,17 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 SelectionInfo.Text = T(
                     "Detect holes to place with relationships.",
-                    "Detecte agujeros para colocar con restricciones.");
+                    "Detecte agujeros para colocar con restricciones.",
+                    "Detecteer gaten om met relaties te plaatsen.",
+                    "Kesan lubang untuk meletakkan dengan hubungan.");
             }
             else if (item == null)
             {
                 SelectionInfo.Text = T(
                     $"Choose in the tree what to place in {group.ShortLabel}.",
-                    $"Elija en el árbol qué colocar en {group.ShortLabel}.");
+                    $"Elija en el árbol qué colocar en {group.ShortLabel}.",
+                    $"Kies in de boom wat u in {group.ShortLabel} wilt plaatsen.",
+                    $"Pilih dalam pepohon apa yang hendak diletakkan dalam {group.ShortLabel}.");
             }
             else
             {
@@ -1472,13 +1576,17 @@ namespace SE_HardwareInserter.AddIn.UI
                 var originalMessage = operationException.InnerException?.Message ?? operationException.Message;
                 return prefix + ": " + originalMessage + T(
                     " The cleanup was left incomplete; check the assembly and delete any temporary item.",
-                    " La limpieza quedó incompleta; revise y elimine cualquier elemento provisional del ensamblaje.");
+                    " La limpieza quedó incompleta; revise y elimine cualquier elemento provisional del ensamblaje.",
+                    " Het opruimen is onvolledig gebleven; controleer de samenstelling en verwijder eventuele tijdelijke items.",
+                    " Pembersihan tidak lengkap; semak pemasangan dan padamkan sebarang item sementara.");
             }
             if (exception is InsertionRollbackException)
             {
                 return prefix + ": " + exception.Message + T(
                     " Check the assembly and delete any temporary item that remains.",
-                    " Revise y elimine cualquier elemento provisional que permanezca en el ensamblaje.");
+                    " Revise y elimine cualquier elemento provisional que permanezca en el ensamblaje.",
+                    " Controleer de samenstelling en verwijder eventuele tijdelijke items die zijn achtergebleven.",
+                    " Semak pemasangan dan padamkan sebarang item sementara yang masih ada.");
             }
             return prefix + ": " + exception.Message;
         }
@@ -1603,7 +1711,9 @@ namespace SE_HardwareInserter.AddIn.UI
                 ClearHoles();
                 Status = T(
                     "The assembly of the detection was closed; detect the holes again.",
-                    "Se cerró el ensamblaje de la detección; vuelva a detectar los agujeros.");
+                    "Se cerró el ensamblaje de la detección; vuelva a detectar los agujeros.",
+                    "De samenstelling van de detectie is gesloten; detecteer de gaten opnieuw.",
+                    "Pemasangan pengesanan telah ditutup; kesan lubang sekali lagi.");
                 UpdateUiState();
             }
             catch (Exception ex)
@@ -1711,22 +1821,24 @@ namespace SE_HardwareInserter.AddIn.UI
             var culture = System.Globalization.CultureInfo.CurrentCulture;
             ShortLabel = string.Format(
                 culture,
-                T("{0} hole(s) Ø{1:0.##}", "{0} agujero(s) Ø{1:0.##}"),
+                T("{0} hole(s) Ø{1:0.##}", "{0} agujero(s) Ø{1:0.##}", "{0} gat(en) Ø{1:0.##}", "{0} lubang Ø{1:0.##}"),
                 ConstrainableCount,
                 diameterMm);
             var details = new List<string>();
             var counterbored = holes.Count(hole => hole.HasCounterbore);
-            if (counterbored > 0) details.Add(T($"{counterbored} counterbored", $"{counterbored} con refrentado"));
+            if (counterbored > 0) details.Add(T($"{counterbored} counterbored", $"{counterbored} con refrentado", $"{counterbored} met cilindrische verzinking", $"{counterbored} dengan lubang benam"));
             var withoutSupport = holes.Count - ConstrainableCount;
             if (withoutSupport > 0)
             {
                 details.Add(T(
                     $"{withoutSupport} without a flat support face",
-                    $"{withoutSupport} sin cara plana de apoyo"));
+                    $"{withoutSupport} sin cara plana de apoyo",
+                    $"{withoutSupport} zonder vlak steunvlak",
+                    $"{withoutSupport} tanpa muka sokongan rata"));
             }
             Label = string.Format(
                     culture,
-                    T("Ø{0:0.##} mm — {1} hole(s)", "Ø{0:0.##} mm — {1} agujero(s)"),
+                    T("Ø{0:0.##} mm — {1} hole(s)", "Ø{0:0.##} mm — {1} agujero(s)", "Ø{0:0.##} mm — {1} gat(en)", "Ø{0:0.##} mm — {1} lubang"),
                     diameterMm,
                     holes.Count)
                 + (details.Count > 0 ? " (" + string.Join(", ", details) + ")" : string.Empty);
@@ -1861,11 +1973,11 @@ namespace SE_HardwareInserter.AddIn.UI
                 + (diameterMm.HasValue
                     ? string.Format(
                         culture,
-                        T(", diameter {0:0.##} mm", ", diámetro {0:0.##} mm"),
+                        T(", diameter {0:0.##} mm", ", diámetro {0:0.##} mm", ", diameter {0:0.##} mm", ", diameter {0:0.##} mm"),
                         diameterMm.Value)
                     : string.Empty)
                 + (isDimmed
-                    ? T(", does not fit the selected hole", ", no encaja en el agujero seleccionado")
+                    ? T(", does not fit the selected hole", ", no encaja en el agujero seleccionado", ", past niet in het geselecteerde gat", ", tidak muat pada lubang yang dipilih")
                     : string.Empty);
         }
         public LibraryItem Item { get; }

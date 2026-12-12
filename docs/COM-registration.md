@@ -63,7 +63,7 @@ Add Ins (grupo con el nombre de la categoría). El botón queda solo en Add Ins.
 Solid Edge guarda la barra creada así en
 `HKCU\Software\Siemens\Solid Edge\Version 226\Assembly\Toolbars\ToolbarN` (`Name` =
 `Inserción___{CLSID}`) y la vuelve a mostrar aunque el add-in ya no la cree. Junto a ella guarda
-`...\Assembly\AddIns\{CLSID}\GuiVersion`. El add-in fija `GuiVersion` (1 en ese cambio, 2 con los iconos, hoy 3 o 4 según el idioma: ver «Iconos» e «Idioma»): al no coincidir con el
+`...\Assembly\AddIns\{CLSID}\GuiVersion`. El add-in fija `GuiVersion` (1 en ese cambio, 2 con los iconos, hoy de 3 a 6 según el idioma: ver «Iconos» e «Idioma»): al no coincidir con el
 valor guardado (0 hasta la 1.0.0), Solid Edge descarta la interfaz guardada del add-in y la
 pestaña desaparece al actualizar, sin tocar el registro a mano. Validado en SE 2026 (226.00.00.106)
 el 9 de diciembre de 2026: con la barra antigua guardada, el primer arranque ya no muestra la
@@ -85,9 +85,12 @@ para que Solid Edge rehaga el botón guardado sin icono.
 
 ## Idioma
 
-El texto del botón («Insert Hardware» o «Insertar Hardware») y su tooltip salen en el idioma de la
-interfaz del add-in, que es el elegido en el instalador (ver [DEVELOPMENT.md](DEVELOPMENT.md)).
-`GuiVersion` vale 3 en inglés y 4 en español. Validado en SE 2026 (226.00.00.106) el 10 de diciembre
+El texto del botón («Insert Hardware», «Insertar Hardware», «Hardware invoegen» o «Masukkan
+Perkakasan») y su tooltip salen en el idioma de la interfaz del add-in, que es el elegido en el
+instalador (ver [DEVELOPMENT.md](DEVELOPMENT.md)). `GuiVersion` vale 3 en inglés, 4 en español, 5 en
+neerlandés y 6 en malayo. El neerlandés y el malayo se validaron en SE 2026 el 12 de diciembre de 2026
+del mismo modo, con un build de depuración registrado: con `dutch` el botón dice «Hardware invoegen» y
+queda `GuiVersion=5`; con `malay`, «Masukkan Perkakasan» y `GuiVersion=6`. Validado en SE 2026 (226.00.00.106) el 10 de diciembre
 de 2026, cambiando entre sesiones el valor `Inno Setup: Language` de la clave de desinstalación: con
 `english` el botón de Add Ins dice «Insert Hardware» y queda `GuiVersion=3`; con `spanish`,
 «Insertar Hardware» y `GuiVersion=4`; y de vuelta a `english`, «Insert Hardware» otra vez, así que

@@ -41,6 +41,8 @@ namespace SE_HardwareInserter.AddIn
         /// </summary>
         private const int GuiVersionEnglish = 3;
         private const int GuiVersionSpanish = 4;
+        private const int GuiVersionDutch = 5;
+        private const int GuiVersionMalay = 6;
 
         /// <summary>ID numérico del comando "Insertar Hardware" (cualquier valor &gt; 32768 sirve; los &lt; 32768 son de SE).</summary>
         private const int CmdInsertarHardware = 33000;
@@ -94,9 +96,16 @@ namespace SE_HardwareInserter.AddIn
                 // Solid Edge guarda en HKCU la interfaz de cada add-in (Toolbars, GuiVersion) y
                 // la descarta cuando GuiVersion cambia: súbela si cambian los comandos, su sitio o
                 // sus iconos. La 1 retiró la pestaña «Hardware» de AddCommandBarButton, la 2
-                // trae el icono del botón y la 3 y la 4 su texto en inglés y en español.
+                // trae el icono del botón y de la 3 a la 6 su texto en inglés, español, neerlandés
+                // y malayo.
                 step = "GuiVersion";
-                addInEx.GuiVersion = L10n.Language == UiLanguage.Spanish ? GuiVersionSpanish : GuiVersionEnglish;
+                addInEx.GuiVersion = L10n.Language switch
+                {
+                    UiLanguage.Spanish => GuiVersionSpanish,
+                    UiLanguage.Dutch => GuiVersionDutch,
+                    UiLanguage.Malay => GuiVersionMalay,
+                    _ => GuiVersionEnglish,
+                };
 
                 // Registrar el comando en la ribbon del entorno de ensamblaje.
                 step = "SetAddInInfoEx2";
@@ -105,7 +114,9 @@ namespace SE_HardwareInserter.AddIn
                 {
                     "SEHardwareInserter_Insert\n" + InsertButtonText + "\n" + L10n.T(
                         "Inserts fasteners from the local library",
-                        "Inserta tornillería desde la librería local"),
+                        "Inserta tornillería desde la librería local",
+                        "Voegt bevestigingsmiddelen in uit de lokale bibliotheek",
+                        "Memasukkan pengikat daripada pustaka setempat"),
                 };
                 Array commandIds = new int[] { CmdInsertarHardware };
                 // Con icono, el estilo automático lo pinta pequeño y sin texto: icono grande y
@@ -186,7 +197,7 @@ namespace SE_HardwareInserter.AddIn
         }
 
         /// <summary>Texto del botón de la ribbon.</summary>
-        private static string InsertButtonText => L10n.T("Insert Hardware", "Insertar Hardware");
+        private static string InsertButtonText => L10n.T("Insert Hardware", "Insertar Hardware", "Hardware invoegen", "Masukkan Perkakasan");
 
         private bool IsAssemblyActive()
         {

@@ -8,8 +8,8 @@ namespace SE_HardwareInserter.Core.Localization
 {
     /// <summary>
     /// Idioma que el usuario eligió en el instalador. Inno Setup lo guarda en la clave de
-    /// desinstalación con el nombre de <c>[Languages]</c> (<c>english</c>, <c>spanish</c>) y lo
-    /// reutiliza al actualizar. Sin instalador (registro de desarrollo) o con un nombre desconocido
+    /// desinstalación con el nombre de <c>[Languages]</c> (<c>english</c>, <c>spanish</c>,
+    /// <c>dutch</c>, <c>malay</c>) y lo reutiliza al actualizar. Sin instalador (registro de desarrollo) o con un nombre desconocido
     /// decide el idioma de Windows.
     /// </summary>
     public static class InstallerLanguage
@@ -21,10 +21,18 @@ namespace SE_HardwareInserter.Core.Localization
         private const string ValueName = "Inno Setup: Language";
         private const string EnglishName = "english";
         private const string SpanishName = "spanish";
+        private const string DutchName = "dutch";
+        private const string MalayName = "malay";
 
         /// <summary>Nombre del idioma en el instalador, para su parámetro <c>/LANG</c>.</summary>
         public static string NameOf(UiLanguage language) =>
-            language == UiLanguage.Spanish ? SpanishName : EnglishName;
+            language switch
+            {
+                UiLanguage.Spanish => SpanishName,
+                UiLanguage.Dutch => DutchName,
+                UiLanguage.Malay => MalayName,
+                _ => EnglishName,
+            };
 
         /// <summary>Nombre del idioma guardado por el instalador; null si no hay o no se puede leer.</summary>
         public static string? Read()
@@ -45,20 +53,27 @@ namespace SE_HardwareInserter.Core.Localization
         }
 
         /// <summary>
-        /// Idioma de la interfaz: el del instalador si es uno de los dos conocidos; si no, español
-        /// cuando Windows está en español e inglés en cualquier otro caso.
+        /// Idioma de la interfaz: el del instalador si es uno de los conocidos; si no, el de Windows
+        /// si es español, neerlandés o malayo, e inglés en cualquier otro caso.
         /// </summary>
         public static UiLanguage Resolve(string? installerLanguage, CultureInfo windowsUiCulture)
         {
             if (windowsUiCulture == null) throw new ArgumentNullException(nameof(windowsUiCulture));
 
             var name = installerLanguage?.Trim();
-            if (string.Equals(name, SpanishName, StringComparison.OrdinalIgnoreCase)) return UiLanguage.Spanish;
             if (string.Equals(name, EnglishName, StringComparison.OrdinalIgnoreCase)) return UiLanguage.English;
+            if (string.Equals(name, SpanishName, StringComparison.OrdinalIgnoreCase)) return UiLanguage.Spanish;
+            if (string.Equals(name, DutchName, StringComparison.OrdinalIgnoreCase)) return UiLanguage.Dutch;
+            if (string.Equals(name, MalayName, StringComparison.OrdinalIgnoreCase)) return UiLanguage.Malay;
 
-            return string.Equals(windowsUiCulture.TwoLetterISOLanguageName, "es", StringComparison.OrdinalIgnoreCase)
-                ? UiLanguage.Spanish
-                : UiLanguage.English;
+            // El indonesio (id) no se trata como malayo: son idiomas distintos.
+            switch (windowsUiCulture.TwoLetterISOLanguageName.ToLowerInvariant())
+            {
+                case "es": return UiLanguage.Spanish;
+                case "nl": return UiLanguage.Dutch;
+                case "ms": return UiLanguage.Malay;
+                default: return UiLanguage.English;
+            }
         }
     }
 }

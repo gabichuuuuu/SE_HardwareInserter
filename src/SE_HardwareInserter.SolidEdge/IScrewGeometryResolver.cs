@@ -48,14 +48,18 @@ namespace SE_HardwareInserter.SolidEdge
             ? _axisFace
             : throw new InvalidOperationException(L10n.T(
                 "The automatic resolution has no axial face.",
-                "La resolución automática no contiene una cara axial."));
+                "La resolución automática no contiene una cara axial.",
+                "De automatische bepaling heeft geen axiaal vlak.",
+                "Penentuan automatik tidak mempunyai muka paksi."));
 
         /// <summary>Cara plana inferior de la cabeza, usada en <c>Relations3d.AddPlanar</c>.</summary>
         public Face HeadBottomFace => Status == AutomaticResolution.Resolved && _headBottomFace != null
             ? _headBottomFace
             : throw new InvalidOperationException(L10n.T(
                 "The automatic resolution has no support face.",
-                "La resolución automática no contiene una cara de apoyo."));
+                "La resolución automática no contiene una cara de apoyo.",
+                "De automatische bepaling heeft geen steunvlak.",
+                "Penentuan automatik tidak mempunyai muka sokongan."));
 
         /// <summary>
         /// Normal exterior del asiento en coordenadas de la pieza (apunta de la cabeza hacia el
@@ -79,7 +83,9 @@ namespace SE_HardwareInserter.SolidEdge
                 shankDiameterMm,
                 L10n.T(
                     "The axial and support faces have unique dominant candidates.",
-                    "Las caras axial y de apoyo tienen candidatos dominantes únicos."));
+                    "Las caras axial y de apoyo tienen candidatos dominantes únicos.",
+                    "Het axiale vlak en het steunvlak hebben unieke dominante kandidaten.",
+                    "Muka paksi dan muka sokongan mempunyai calon dominan yang unik."));
 
         internal static ScrewGeometryResolution CreateAmbiguous(string message) =>
             new ScrewGeometryResolution(AutomaticResolution.Ambiguous, null, null, null, 0, message);

@@ -24,13 +24,17 @@ namespace SE_HardwareInserter.Core.Library
             {
                 throw new InvalidOperationException(L10n.T(
                     "Save the assembly before renaming hardware.",
-                    "Guarde el ensamblaje antes de renombrar hardware."));
+                    "Guarde el ensamblaje antes de renombrar hardware.",
+                    "Sla de samenstelling op voordat u hardware hernoemt.",
+                    "Simpan pemasangan sebelum menamakan semula perkakasan."));
             }
             if (string.IsNullOrWhiteSpace(currentFilePath))
             {
                 throw new InvalidOperationException(L10n.T(
                     "Solid Edge did not return the file of the selected part.",
-                    "Solid Edge no devolvió el archivo de la pieza seleccionada."));
+                    "Solid Edge no devolvió el archivo de la pieza seleccionada.",
+                    "Solid Edge gaf het bestand van het geselecteerde onderdeel niet terug.",
+                    "Solid Edge tidak memulangkan fail bahagian yang dipilih."));
             }
 
             var newName = HardwareFileName.Normalize(requestedName);
@@ -44,7 +48,9 @@ namespace SE_HardwareInserter.Core.Library
             {
                 throw new InvalidOperationException(L10n.T(
                     $"Only hardware in the Hardware folder of this assembly is renamed; “{Path.GetFileName(current)}” is in another folder.",
-                    $"Solo se renombra el hardware de la carpeta Hardware de este ensamblaje; «{Path.GetFileName(current)}» está en otra carpeta."));
+                    $"Solo se renombra el hardware de la carpeta Hardware de este ensamblaje; «{Path.GetFileName(current)}» está en otra carpeta.",
+                    $"Alleen hardware in de map Hardware van deze samenstelling wordt hernoemd; „{Path.GetFileName(current)}” staat in een andere map.",
+                    $"Hanya perkakasan dalam folder Hardware pemasangan ini yang dinamakan semula; “{Path.GetFileName(current)}” berada dalam folder lain."));
             }
 
             var target = Path.Combine(hardwareDirectory, newName);
@@ -54,13 +60,17 @@ namespace SE_HardwareInserter.Core.Library
             {
                 throw new InvalidOperationException(L10n.T(
                     $"The part is already named “{Path.GetFileName(current)}”.",
-                    $"La pieza ya se llama «{Path.GetFileName(current)}»."));
+                    $"La pieza ya se llama «{Path.GetFileName(current)}».",
+                    $"Het onderdeel heet al „{Path.GetFileName(current)}”.",
+                    $"Bahagian ini sudah bernama “{Path.GetFileName(current)}”."));
             }
             if (File.Exists(target))
             {
                 throw new IOException(L10n.T(
                     $"“{newName}” already exists in the Hardware folder. Choose another name.",
-                    $"Ya existe «{newName}» en la carpeta Hardware. Elija otro nombre."));
+                    $"Ya existe «{newName}» en la carpeta Hardware. Elija otro nombre.",
+                    $"„{newName}” bestaat al in de map Hardware. Kies een andere naam.",
+                    $"“{newName}” sudah wujud dalam folder Hardware. Pilih nama lain."));
             }
             return target;
         }

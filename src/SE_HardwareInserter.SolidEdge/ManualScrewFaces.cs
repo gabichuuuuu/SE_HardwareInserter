@@ -76,7 +76,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "The second face must be the flat seat face.",
-                        "La segunda cara debe ser la cara plana de asiento."));
+                        "La segunda cara debe ser la cara plana de asiento.",
+                        "Het tweede vlak moet het vlakke zitvlak zijn.",
+                        "Muka kedua mestilah muka dudukan yang rata."));
                 }
 
                 var normal = FaceGeometryReader.DescribePlane(0, supportFace, plane)?.OutwardNormal;
@@ -124,7 +126,9 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 throw new InvalidOperationException(L10n.T(
                     "Click a face of the hardware just inserted.",
-                    "Haga clic sobre una cara del hardware recién insertado."));
+                    "Haga clic sobre una cara del hardware recién insertado.",
+                    "Klik op een vlak van de zojuist ingevoegde hardware.",
+                    "Klik pada muka perkakasan yang baru dimasukkan."));
             }
 
             if (_axisReference == null)

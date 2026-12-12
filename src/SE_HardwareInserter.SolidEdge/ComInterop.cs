@@ -98,7 +98,9 @@ namespace SE_HardwareInserter.SolidEdge
                     throw new InvalidOperationException(
                         L10n.T(
                             "Solid Edge did not return the top occurrence of the reference.",
-                            "Solid Edge no devolvió la occurrence superior de la referencia."));
+                            "Solid Edge no devolvió la occurrence superior de la referencia.",
+                            "Solid Edge gaf de bovenste occurrence van de referentie niet terug.",
+                            "Solid Edge tidak memulangkan occurrence teratas bagi rujukan itu."));
                 }
 
                 var result = topOccurrence;

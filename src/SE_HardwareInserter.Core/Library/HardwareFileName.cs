@@ -30,7 +30,7 @@ namespace SE_HardwareInserter.Core.Library
             if (name.Length == 0)
             {
                 throw new ArgumentException(
-                    L10n.T("Type a name for the hardware file.", "Escriba un nombre para el archivo de hardware."),
+                    L10n.T("Type a name for the hardware file.", "Escriba un nombre para el archivo de hardware.", "Typ een naam voor het hardwarebestand.", "Taip nama untuk fail perkakasan."),
                     nameof(requested));
             }
             if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains("/") || name.Contains("\\"))
@@ -38,7 +38,9 @@ namespace SE_HardwareInserter.Core.Library
                 throw new ArgumentException(
                     L10n.T(
                         "The name cannot contain \\ / : * ? \" < > | or control characters.",
-                        "El nombre no puede contener \\ / : * ? \" < > | ni caracteres de control."),
+                        "El nombre no puede contener \\ / : * ? \" < > | ni caracteres de control.",
+                        "De naam mag geen \\ / : * ? \" < > | of besturingstekens bevatten.",
+                        "Nama tidak boleh mengandungi \\ / : * ? \" < > | atau aksara kawalan."),
                     nameof(requested));
             }
             if (name.EndsWith(".", StringComparison.Ordinal) || name.StartsWith(".", StringComparison.Ordinal))
@@ -46,7 +48,9 @@ namespace SE_HardwareInserter.Core.Library
                 throw new ArgumentException(
                     L10n.T(
                         "The name cannot start or end with a period.",
-                        "El nombre no puede empezar ni terminar en punto."),
+                        "El nombre no puede empezar ni terminar en punto.",
+                        "De naam mag niet met een punt beginnen of eindigen.",
+                        "Nama tidak boleh bermula atau berakhir dengan titik."),
                     nameof(requested));
             }
 
@@ -54,13 +58,13 @@ namespace SE_HardwareInserter.Core.Library
             if (ReservedNames.Contains(stem, StringComparer.OrdinalIgnoreCase))
             {
                 throw new ArgumentException(
-                    L10n.T($"“{name}” is a name reserved by Windows.", $"«{name}» es un nombre reservado de Windows."),
+                    L10n.T($"“{name}” is a name reserved by Windows.", $"«{name}» es un nombre reservado de Windows.", $"„{name}” is een door Windows gereserveerde naam.", $"“{name}” ialah nama yang dikhaskan oleh Windows."),
                     nameof(requested));
             }
             if (name.Length > 200)
             {
                 throw new ArgumentException(
-                    L10n.T("The name is too long.", "El nombre es demasiado largo."),
+                    L10n.T("The name is too long.", "El nombre es demasiado largo.", "De naam is te lang.", "Nama terlalu panjang."),
                     nameof(requested));
             }
 
