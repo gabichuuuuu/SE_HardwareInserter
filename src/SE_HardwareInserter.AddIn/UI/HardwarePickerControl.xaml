@@ -52,31 +52,24 @@
                      AutomationProperties.Name="{local:Loc En='Library folder', Es='Carpeta de la librería', Nl='Bibliotheekmap', Ms='Folder pustaka'}"/>
         </DockPanel>
 
-        <!-- Detección de agujeros: qué se selecciona en Solid Edge y qué se ha encontrado -->
+        <!-- Paso 1: lo que se pulsa en Solid Edge (agujeros o vástagos) y lo encontrado -->
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <TextBlock Text="{local:Loc En='Holes', Es='Agujeros', Nl='Gaten', Ms='Lubang'}" Style="{StaticResource SectionTitle}"/>
-            <WrapPanel Margin="0,0,0,6">
-                <TextBlock Text="{local:Loc En='Select:', Es='Seleccionar:', Nl='Selecteren:', Ms='Pilih:'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <RadioButton x:Name="ScopeFeatureRadio" Content="{local:Loc En='Feature', Es='Operación', Nl='Feature', Ms='Ciri'}" IsChecked="True"
-                             GroupName="DetectionScope" VerticalAlignment="Center" Margin="0,0,12,0"
-                             ToolTip="{local:Loc En='Click a face of the hole: the holes of that feature are taken.', Es='Clic en una cara del agujero: se toman los agujeros de esa operación.', Nl='Klik op een vlak van het gat: de gaten van die feature worden genomen.', Ms='Klik pada muka lubang: lubang-lubang ciri itu diambil.'}"/>
-                <RadioButton x:Name="ScopePartRadio" Content="{local:Loc En='Part', Es='Pieza', Nl='Onderdeel', Ms='Bahagian'}"
-                             GroupName="DetectionScope" VerticalAlignment="Center"
-                             ToolTip="{local:Loc En='Click a part: all its holes are taken.', Es='Clic en una pieza: se toman todos sus agujeros.', Nl='Klik op een onderdeel: al zijn gaten worden genomen.', Ms='Klik pada bahagian: semua lubangnya diambil.'}"/>
-            </WrapPanel>
-            <Button x:Name="DetectButton" Content="{local:Loc En='Detect holes', Es='Detectar agujeros', Nl='Gaten detecteren', Ms='Kesan lubang'}" Margin="0,0,0,6"
+            <TextBlock Text="{local:Loc En='1. Select in Solid Edge', Es='1. Selecciona en Solid Edge', Nl='1. Selecteer in Solid Edge', Ms='1. Pilih dalam Solid Edge'}" Style="{StaticResource SectionTitle}"/>
+            <Button x:Name="DetectButton" Content="{local:Loc En='Select holes or shafts', Es='Seleccionar agujeros o vástagos', Nl='Gaten of schachten selecteren', Ms='Pilih lubang atau batang'}" Margin="0,0,0,4"
                     Click="DetectButton_Click"
                     ToolTip="{local:Loc En='Starts the selection in Solid Edge. Right-click or press Enter to finish.', Es='Activa la selección en Solid Edge. Clic derecho o Intro para terminar.', Nl='Start de selectie in Solid Edge. Klik met de rechtermuisknop of druk op Enter om te voltooien.', Ms='Memulakan pemilihan dalam Solid Edge. Klik kanan atau tekan Enter untuk selesai.'}"/>
+            <TextBlock x:Name="SelectHelpText" TextWrapping="Wrap" Margin="0,0,0,6" Opacity="0.75"
+                       Text="{local:Loc En='Wall of a hole: the holes of its feature. Another face of a part: all its holes. Shank or thread of a bolt: nuts and washers. Right-click or Enter: finish.', Es='Pared de un agujero: los agujeros de su operación. Otra cara de una pieza: todos sus agujeros. Vástago o rosca de un tornillo: tuercas y arandelas. Clic derecho o Intro: terminar.', Nl='Wand van een gat: de gaten van de feature. Ander vlak van een onderdeel: al zijn gaten. Schacht of schroefdraad van een bout: moeren en sluitringen. Rechtermuisknop of Enter: voltooien.', Ms='Dinding lubang: lubang-lubang cirinya. Muka lain sesuatu bahagian: semua lubangnya. Batang atau ulir bolt: nat dan sesendal. Klik kanan atau Enter: selesai.'}"/>
             <ListBox x:Name="HoleGroupsList" MinHeight="44" MaxHeight="132" DisplayMemberPath="Label"
-                     AutomationProperties.Name="{local:Loc En='Detected holes, by diameter', Es='Agujeros detectados, por diámetro', Nl='Gedetecteerde gaten, per diameter', Ms='Lubang yang dikesan, mengikut diameter'}"
+                     AutomationProperties.Name="{local:Loc En='Selected holes and shafts', Es='Agujeros y vástagos seleccionados', Nl='Geselecteerde gaten en schachten', Ms='Lubang dan batang yang dipilih'}"
                      SelectionChanged="HoleGroupsList_SelectionChanged"/>
             <DockPanel Margin="0,6,0,0">
                 <Button DockPanel.Dock="Right" x:Name="ClearHolesButton"
                         Content="{local:Loc En='Clear', Es='Vaciar', Nl='Wissen', Ms='Kosongkan'}" Margin="6,0,0,0"
                         VerticalAlignment="Top" Click="ClearHolesButton_Click"
-                        ToolTip="{local:Loc En='Clears the list of detected holes.', Es='Vacía la lista de agujeros detectados.', Nl='Wist de lijst met gedetecteerde gaten.', Ms='Mengosongkan senarai lubang yang dikesan.'}"/>
+                        ToolTip="{local:Loc En='Clears the list of holes and shafts.', Es='Vacía la lista de agujeros y vástagos.', Nl='Wist de lijst met gaten en schachten.', Ms='Mengosongkan senarai lubang dan batang.'}"/>
                 <CheckBox x:Name="FlipSideCheckBox" VerticalAlignment="Center"
-                          ToolTip="{local:Loc En='In through holes with a support face on both sides, places the head on the side facing away from the view.', Es='En agujeros pasantes con apoyo en los dos lados, coloca la cabeza por el lado contrario al que mira la vista.', Nl='Plaatst bij doorlopende gaten met een steunvlak aan beide kanten de kop aan de kant die van het aanzicht af ligt.', Ms='Bagi lubang tembus dengan muka sokongan di kedua-dua sisi, meletakkan kepala di sisi yang membelakangi pandangan.'}">
+                          ToolTip="{local:Loc En='When both sides are possible, places the head of the bolt, or the nut, on the side facing away from the view.', Es='Cuando los dos lados son posibles, coloca la cabeza del tornillo, o la tuerca, por el lado contrario al que mira la vista.', Nl='Plaatst, als beide kanten mogelijk zijn, de kop van de bout of de moer aan de kant die van het aanzicht af ligt.', Ms='Apabila kedua-dua sisi boleh digunakan, meletakkan kepala bolt, atau nat, di sisi yang membelakangi pandangan.'}">
                     <TextBlock Text="{local:Loc En='Flip entry side', Es='Invertir lado de entrada', Nl='Invoerzijde omdraaien', Ms='Terbalikkan sisi masuk'}" TextWrapping="Wrap"/>
                 </CheckBox>
             </DockPanel>
@@ -84,7 +77,7 @@
 
         <!-- Filtro de texto y filtro por encaje -->
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-            <TextBlock Text="Hardware" Style="{StaticResource SectionTitle}"/>
+            <TextBlock Text="{local:Loc En='2. Choose the hardware', Es='2. Elige el hardware', Nl='2. Kies de hardware', Ms='2. Pilih perkakasan'}" Style="{StaticResource SectionTitle}"/>
             <DockPanel>
                 <TextBlock Text="{local:Loc En='Filter:', Es='Filtro:', Nl='Filter:', Ms='Tapis:'}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBox x:Name="FilterBox" VerticalContentAlignment="Center" MinHeight="22"
@@ -93,7 +86,7 @@
             </DockPanel>
             <CheckBox x:Name="ShowAllCheckBox" Margin="0,6,0,0"
                       Click="ShowAllCheckBox_Click"
-                      ToolTip="{local:Loc En='Also shows, dimmed, what does not fit the selected hole or does not declare its diameter.', Es='Muestra también, atenuado, lo que no encaja en el agujero seleccionado o no declara su diámetro.', Nl='Toont ook, gedimd, wat niet in het geselecteerde gat past of geen diameter opgeeft.', Ms='Turut memaparkan, secara malap, item yang tidak muat pada lubang yang dipilih atau tidak menyatakan diameternya.'}">
+                      ToolTip="{local:Loc En='Also shows, dimmed, what does not fit the selection or could not be identified.', Es='Muestra también, atenuado, lo que no encaja en la selección o no se pudo identificar.', Nl='Toont ook, gedimd, wat niet bij de selectie past of niet kon worden herkend.', Ms='Turut memaparkan, secara malap, item yang tidak sesuai dengan pilihan atau tidak dapat dikenal pasti.'}">
                 <TextBlock Text="{local:Loc En='Show the whole library', Es='Mostrar toda la librería', Nl='Hele bibliotheek tonen', Ms='Papar seluruh pustaka'}" TextWrapping="Wrap"/>
             </CheckBox>
         </StackPanel>
@@ -121,9 +114,10 @@
                          AutomationProperties.Name="{local:Loc En='Hardware file name', Es='Nombre del archivo de hardware', Nl='Naam van het hardwarebestand', Ms='Nama fail perkakasan'}"
                          ToolTip="{local:Loc En='Name given to the copy of the file in the Hardware folder of the assembly. By default, the library name.', Es='Nombre con el que se copia el archivo a la carpeta Hardware del ensamblaje. Por defecto, el de la librería.', Nl='Naam van de kopie van het bestand in de map Hardware van de samenstelling. Standaard de naam in de bibliotheek.', Ms='Nama salinan fail dalam folder Hardware pemasangan. Secara lalai, nama dalam pustaka.'}"/>
             </DockPanel>
-            <Button x:Name="AcceptButton" Content="{local:Loc En='Accept', Es='Aceptar', Nl='Accepteren', Ms='Terima'}" FontWeight="SemiBold"
+            <TextBlock Text="{local:Loc En='3. Place', Es='3. Coloca', Nl='3. Plaats', Ms='3. Letak'}" Style="{StaticResource SectionTitle}"/>
+            <Button x:Name="AcceptButton" Content="{local:Loc En='Place', Es='Colocar', Nl='Plaatsen', Ms='Letak'}" FontWeight="SemiBold"
                     Click="AcceptButton_Click" IsEnabled="False"
-                    ToolTip="{local:Loc En='Places the chosen hardware in every hole of the selected group. Also with Enter or a double-click in the tree.', Es='Coloca el hardware elegido en cada agujero del grupo seleccionado. También con Intro o doble clic en el árbol.', Nl='Plaatst de gekozen hardware in elk gat van de geselecteerde groep. Ook met Enter of dubbelklikken in de boom.', Ms='Meletakkan perkakasan yang dipilih pada setiap lubang dalam kumpulan yang dipilih. Juga dengan Enter atau klik dua kali pada pepohon.'}"/>
+                    ToolTip="{local:Loc En='Places the chosen hardware in every hole, or on every shaft, of the selected group. Also with Enter or a double-click in the tree.', Es='Coloca el hardware elegido en cada agujero, o en cada vástago, del grupo seleccionado. También con Intro o doble clic en el árbol.', Nl='Plaatst de gekozen hardware in elk gat, of op elke schacht, van de geselecteerde groep. Ook met Enter of dubbelklikken in de boom.', Ms='Meletakkan perkakasan yang dipilih pada setiap lubang, atau setiap batang, dalam kumpulan yang dipilih. Juga dengan Enter atau klik dua kali pada pepohon.'}"/>
             <Button x:Name="ReplaceButton" Content="{local:Loc En='Replace selected', Es='Reemplazar seleccionadas', Nl='Selectie vervangen', Ms='Ganti yang dipilih'}" Margin="0,6,0,0"
                     Click="ReplaceButton_Click" IsEnabled="False"
                     ToolTip="{local:Loc En='Replaces the parts selected in Solid Edge with the chosen hardware, in the same position and with their relationships.', Es='Cambia las piezas seleccionadas en Solid Edge por el hardware elegido, en la misma posición y con sus relaciones.', Nl='Vervangt de in Solid Edge geselecteerde onderdelen door de gekozen hardware, op dezelfde positie en met hun relaties.', Ms='Menggantikan bahagian yang dipilih dalam Solid Edge dengan perkakasan yang dipilih, pada kedudukan yang sama dan dengan hubungannya.'}"/>

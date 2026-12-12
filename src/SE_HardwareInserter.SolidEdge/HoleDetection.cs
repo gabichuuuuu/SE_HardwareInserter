@@ -20,6 +20,9 @@ namespace SE_HardwareInserter.SolidEdge
         private Face? _axisFace;
         private Face? _supportAtMinimum;
         private Face? _supportAtMaximum;
+        private Occurrence? _supportOccurrenceAtMinimum;
+        private Occurrence? _supportOccurrenceAtMaximum;
+        private readonly HashSet<string> _stackKeys = new HashSet<string>(StringComparer.Ordinal);
 
         internal DetectedHole(
             Occurrence occurrence,
@@ -30,7 +33,10 @@ namespace SE_HardwareInserter.SolidEdge
             string occurrenceName,
             int axisFaceId,
             HoleCandidate candidate,
-            GeometryVector3 axisInAssembly)
+            GeometryVector3 axisInAssembly,
+            double? threadDiameterMm,
+            GeometryVector3 minimumPointInAssembly,
+            GeometryVector3 maximumPointInAssembly)
         {
             _occurrence = occurrence ?? throw new ArgumentNullException(nameof(occurrence));
             _axisFace = axisFace ?? throw new ArgumentNullException(nameof(axisFace));
@@ -44,6 +50,10 @@ namespace SE_HardwareInserter.SolidEdge
             WiderAtMinimum = candidate.WiderAtMinimum;
             WiderAtMaximum = candidate.WiderAtMaximum;
             AxisInAssembly = axisInAssembly;
+            ThreadDiameterMm = threadDiameterMm;
+            MinimumPointInAssembly = minimumPointInAssembly;
+            MaximumPointInAssembly = maximumPointInAssembly;
+            _stackKeys.Add(Key);
         }
 
         /// <summary>Identidad estable del agujero dentro del ensamblaje, para no detectarlo dos veces.</summary>
@@ -60,6 +70,33 @@ namespace SE_HardwareInserter.SolidEdge
         public string OccurrenceName { get; }
 
         public double DiameterMm { get; }
+
+        /// <summary>Diámetro nominal de la rosca si el agujero es roscado; null si es de paso.</summary>
+        public double? ThreadDiameterMm { get; }
+
+        /// <summary>Roscado o de paso: decide qué tornillos entran.</summary>
+        public FitTargetKind FitKind => ThreadDiameterMm.HasValue ? FitTargetKind.TappedHole : FitTargetKind.ClearanceHole;
+
+        /// <summary>Diámetro con el que se comprueba el encaje: la rosca nominal o la pared.</summary>
+        public double FitDiameterMm => ThreadDiameterMm ?? DiameterMm;
+
+        /// <summary>
+        /// Punto del eje, en el ensamblaje y en mm, donde queda el apoyo del extremo mínimo (o el
+        /// final de la pared si no hay apoyo).
+        /// </summary>
+        public GeometryVector3 MinimumPointInAssembly { get; }
+
+        /// <summary>Como <see cref="MinimumPointInAssembly"/>, en el extremo máximo.</summary>
+        public GeometryVector3 MaximumPointInAssembly { get; }
+
+        /// <summary>
+        /// Claves de los agujeros de otras piezas que continúan este (piezas apiladas), incluida la
+        /// suya. Si alguno ya tiene hardware, este también.
+        /// </summary>
+        public IReadOnlyCollection<string> StackKeys => _stackKeys;
+
+        /// <summary>True si el agujero continúa en otras piezas.</summary>
+        public bool IsStacked => _stackKeys.Count > 1;
 
         /// <summary>Longitud del tramo cilíndrico del agujero.</summary>
         public double DepthMm { get; }
@@ -93,9 +130,42 @@ namespace SE_HardwareInserter.SolidEdge
         internal Face? GetSupportFace(HoleEnd end) =>
             end == HoleEnd.Maximum ? _supportAtMaximum : _supportAtMinimum;
 
+        /// <summary>Occurrence de la cara de apoyo del extremo: la propia o la de la pieza apilada.</summary>
+        internal Occurrence GetSupportOccurrence(HoleEnd end) =>
+            (end == HoleEnd.Maximum ? _supportOccurrenceAtMaximum : _supportOccurrenceAtMinimum) ?? Occurrence;
+
+        internal GeometryVector3 GetEndPoint(HoleEnd end) =>
+            end == HoleEnd.Maximum ? MaximumPointInAssembly : MinimumPointInAssembly;
+
+        internal void AddStackKey(string key) => _stackKeys.Add(key);
+
+        /// <summary>
+        /// Sustituye el apoyo de un extremo por el de la pieza que cierra la pila, o lo quita si la
+        /// pila acaba sin cara libre. Toma la propiedad de los objetos recibidos.
+        /// </summary>
+        internal void ReplaceSupport(HoleEnd end, Face? face, Occurrence? occurrence)
+        {
+            if (end == HoleEnd.Maximum)
+            {
+                ComInterop.ReleaseOwned(ref _supportAtMaximum);
+                ComInterop.ReleaseOwned(ref _supportOccurrenceAtMaximum);
+                _supportAtMaximum = face;
+                _supportOccurrenceAtMaximum = occurrence;
+            }
+            else
+            {
+                ComInterop.ReleaseOwned(ref _supportAtMinimum);
+                ComInterop.ReleaseOwned(ref _supportOccurrenceAtMinimum);
+                _supportAtMinimum = face;
+                _supportOccurrenceAtMinimum = occurrence;
+            }
+        }
+
         /// <inheritdoc />
         public void Dispose()
         {
+            ComInterop.ReleaseOwned(ref _supportOccurrenceAtMaximum);
+            ComInterop.ReleaseOwned(ref _supportOccurrenceAtMinimum);
             ComInterop.ReleaseOwned(ref _supportAtMaximum);
             ComInterop.ReleaseOwned(ref _supportAtMinimum);
             ComInterop.ReleaseOwned(ref _axisFace);
@@ -142,6 +212,7 @@ namespace SE_HardwareInserter.SolidEdge
             object? facesObject = null;
             var walls = new Dictionary<int, Face>();
             var descriptors = new List<CylinderFaceDescriptor>();
+            var threads = new Dictionary<int, double>();
             var result = new List<DetectedHole>();
             var completed = false;
             try
@@ -178,6 +249,7 @@ namespace SE_HardwareInserter.SolidEdge
 
                         var descriptor = FaceGeometryReader.DescribeCylinder(index, face, cylinder);
                         if (descriptor == null || descriptor.IsOuter != false) continue;
+                        if (descriptor.ThreadDiameterMm.HasValue) threads[index] = descriptor.ThreadDiameterMm.Value;
                         walls.Add(index, face);
                         descriptors.Add(descriptor);
                         retained = true;
@@ -206,6 +278,15 @@ namespace SE_HardwareInserter.SolidEdge
 
                         var axisIndex = candidate.FaceSourceIndices[0];
                         var axisFace = walls[axisIndex];
+                        var thread = candidate.FaceSourceIndices
+                            .Select(index => threads.TryGetValue(index, out var value) ? value : (double?)null)
+                            .FirstOrDefault(value => value.HasValue);
+                        var minimumPosition = search.MinimumPosition ?? candidate.Minimum;
+                        var maximumPosition = search.MaximumPosition ?? candidate.Maximum;
+                        var minimumPoint = FaceGeometryReader.TransformPoint(
+                            matrix, GeometryVector3.Along(candidate.Origin, candidate.Axis, minimumPosition));
+                        var maximumPoint = FaceGeometryReader.TransformPoint(
+                            matrix, GeometryVector3.Along(candidate.Origin, candidate.Axis, maximumPosition));
                         ownedOccurrence = ComInterop.Duplicate(occurrence);
                         var detected = new DetectedHole(
                             ownedOccurrence,
@@ -216,7 +297,10 @@ namespace SE_HardwareInserter.SolidEdge
                             occurrenceName,
                             axisFace.ID,
                             candidate,
-                            axisInAssembly.Normalize());
+                            axisInAssembly.Normalize(),
+                            thread,
+                            minimumPoint,
+                            maximumPoint);
                         ownedOccurrence = null;
                         walls.Remove(axisIndex);
                         search.Transfer();
@@ -352,6 +436,12 @@ namespace SE_HardwareInserter.SolidEdge
 
             public Face? AtMaximum => _atMaximum;
 
+            /// <summary>Posición a lo largo del eje del apoyo mínimo, o null si no hay.</summary>
+            public double? MinimumPosition { get; private set; }
+
+            /// <summary>Posición a lo largo del eje del apoyo máximo, o null si no hay.</summary>
+            public double? MaximumPosition { get; private set; }
+
             /// <summary>Cede las caras encontradas a quien las haya recogido.</summary>
             public void Transfer()
             {
@@ -454,6 +544,7 @@ namespace SE_HardwareInserter.SolidEdge
                     ComInterop.ReleaseOwned(ref _atMaximum);
                     _atMaximum = neighbour;
                     _maximumDistance = Math.Abs(distance);
+                    MaximumPosition = position;
                     return true;
                 }
                 else
@@ -464,6 +555,7 @@ namespace SE_HardwareInserter.SolidEdge
                     ComInterop.ReleaseOwned(ref _atMinimum);
                     _atMinimum = neighbour;
                     _minimumDistance = Math.Abs(distance);
+                    MinimumPosition = position;
                     return true;
                 }
             }

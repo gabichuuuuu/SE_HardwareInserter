@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using SE_HardwareInserter.Core.Geometry;
 using SE_HardwareInserter.Core.Library;
 using SE_HardwareInserter.Core.Localization;
 using SE_HardwareInserter.Core.Preferences;
@@ -21,6 +22,8 @@ namespace SE_HardwareInserter.AddIn.UI
         private readonly Dispatcher _dispatcher;
         private readonly SettingsStore _settingsStore = new SettingsStore();
         private readonly IReadOnlyList<string> _diameterPropertyNames;
+        private readonly Dictionary<string, ShapeEntry> _shapes =
+            new Dictionary<string, ShapeEntry>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DiameterEntry> _diameters =
             new Dictionary<string, DiameterEntry>(StringComparer.OrdinalIgnoreCase);
         private IHardwareLibrary _library = new EmptyLibrary();
@@ -67,6 +70,36 @@ namespace SE_HardwareInserter.AddIn.UI
         public double? GetDiameterMm(LibraryItem item)
         {
             return _diameters.TryGetValue(item.FullPath, out var entry) ? entry.DiameterMm : null;
+        }
+
+        /// <summary>
+        /// Forma ya identificada del archivo (tornillo, o tuerca o arandela), o null si aún no se ha
+        /// leído o el archivo cambió desde entonces. Vive solo en memoria, como el diámetro.
+        /// </summary>
+        public HardwareShape? GetShape(LibraryItem item)
+        {
+            if (!_shapes.TryGetValue(item.FullPath, out var entry)) return null;
+            if (_diameters.TryGetValue(item.FullPath, out var version) &&
+                (version.LastWriteUtc != entry.LastWriteUtc || version.Length != entry.Length))
+            {
+                return null;
+            }
+            return entry.Shape;
+        }
+
+        /// <summary>Guarda la forma identificada, ligada a la versión del archivo que se leyó.</summary>
+        public void SetShape(LibraryItem item, HardwareShape shape)
+        {
+            try
+            {
+                var file = new FileInfo(item.FullPath);
+                if (!file.Exists) return;
+                _shapes[item.FullPath] = new ShapeEntry(file.LastWriteTimeUtc, file.Length, shape);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // Sin versión legible no se guarda: se volverá a identificar.
+            }
         }
 
         /// <summary>
@@ -243,6 +276,23 @@ namespace SE_HardwareInserter.AddIn.UI
             _library.Error -= OnLibraryError;
             _library.Dispose();
         }
+    }
+
+    /// <summary>Forma identificada de un archivo de la librería y la versión de la que salió.</summary>
+    internal readonly struct ShapeEntry
+    {
+        public ShapeEntry(DateTime lastWriteUtc, long length, HardwareShape shape)
+        {
+            LastWriteUtc = lastWriteUtc;
+            Length = length;
+            Shape = shape;
+        }
+
+        public DateTime LastWriteUtc { get; }
+
+        public long Length { get; }
+
+        public HardwareShape Shape { get; }
     }
 
     /// <summary>Diámetro leído de un archivo de la librería y la versión del archivo de la que salió.</summary>
