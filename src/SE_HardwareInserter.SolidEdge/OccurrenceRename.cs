@@ -106,7 +106,9 @@ namespace SE_HardwareInserter.SolidEdge
                             throw new InvalidOperationException(
                                 L10n.T(
                                     "Select only parts of the same file: the file is renamed, not each part.",
-                                    "Seleccione solo piezas de un mismo archivo: se renombra el archivo, no cada pieza."));
+                                    "Seleccione solo piezas de un mismo archivo: se renombra el archivo, no cada pieza.",
+                                    "Selecteer alleen onderdelen van hetzelfde bestand: het bestand wordt hernoemd, niet elk onderdeel.",
+                                    "Pilih hanya bahagian daripada fail yang sama: fail yang dinamakan semula, bukan setiap bahagian."));
                         }
                     }
                     finally
@@ -134,14 +136,20 @@ namespace SE_HardwareInserter.SolidEdge
                             $"Solid Edge could not save “{Path.GetFileName(newPath)}” in the Hardware folder: {ex.Message}" +
                             " If Windows does not allow writing to that folder, work with a copy of the assembly in another one where you can write.",
                             $"Solid Edge no pudo guardar «{Path.GetFileName(newPath)}» en la carpeta Hardware: {ex.Message}" +
-                            " Si Windows no deja escribir en esa carpeta, trabaje con una copia del ensamblaje en otra donde pueda escribir."),
+                            " Si Windows no deja escribir en esa carpeta, trabaje con una copia del ensamblaje en otra donde pueda escribir.",
+                            $"Solid Edge kon „{Path.GetFileName(newPath)}” niet opslaan in de map Hardware: {ex.Message}" +
+                            " Als Windows niet toestaat dat er in die map wordt geschreven, werk dan met een kopie van de samenstelling in een andere map waarin u kunt schrijven.",
+                            $"Solid Edge tidak dapat menyimpan “{Path.GetFileName(newPath)}” dalam folder Hardware: {ex.Message}" +
+                            " Jika Windows tidak membenarkan penulisan dalam folder itu, gunakan salinan pemasangan dalam folder lain yang anda boleh tulis."),
                         ex);
                 }
                 if (!File.Exists(newPath))
                 {
                     throw new IOException(L10n.T(
                         $"Solid Edge did not create “{Path.GetFileName(newPath)}”.",
-                        $"Solid Edge no creó «{Path.GetFileName(newPath)}»."));
+                        $"Solid Edge no creó «{Path.GetFileName(newPath)}».",
+                        $"Solid Edge heeft „{Path.GetFileName(newPath)}” niet gemaakt.",
+                        $"Solid Edge tidak mencipta “{Path.GetFileName(newPath)}”."));
                 }
 
                 try
@@ -154,7 +162,9 @@ namespace SE_HardwareInserter.SolidEdge
                     TryDelete(newPath, logger, operationId);
                     throw new InvalidOperationException(L10n.T(
                         "Solid Edge rejected the switch to the new file: ",
-                        "Solid Edge rechazó el cambio al archivo nuevo: ") + ex.Message, ex);
+                        "Solid Edge rechazó el cambio al archivo nuevo: ",
+                        "Solid Edge weigerde over te schakelen naar het nieuwe bestand: ",
+                        "Solid Edge menolak pertukaran kepada fail baharu: ") + ex.Message, ex);
                 }
 
                 var after = SumRelations(assembly, newPath, out var newCount, out var unsolved);
@@ -210,7 +220,9 @@ namespace SE_HardwareInserter.SolidEdge
                     default:
                         throw new InvalidOperationException(L10n.T(
                             "Only parts (.par) are renamed; the selection is another type of document.",
-                            "Solo se renombran piezas (.par); la selección es otro tipo de documento."));
+                            "Solo se renombran piezas (.par); la selección es otro tipo de documento.",
+                            "Alleen onderdelen (.par) worden hernoemd; de selectie is een ander type document.",
+                            "Hanya bahagian (.par) yang dinamakan semula; pilihan ialah jenis dokumen lain."));
                 }
             }
             finally

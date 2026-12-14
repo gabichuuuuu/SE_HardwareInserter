@@ -26,18 +26,20 @@ To load a local build in Solid Edge, register it for your user with `dev/registe
 
 ## Language
 
-The panel, the ribbon button and the messages the user sees are in English and Spanish. Each text
-is written in both languages where it is used: `L10n.T("English", "Español")` in C#
-(`SE_HardwareInserter.Core.Localization`) and `{local:Loc En='...', Es='...'}` in XAML. Log messages
+The panel, the ribbon button and the messages the user sees are in English, Spanish, Dutch and
+Malay. Each text is written in all four languages where it is used:
+`L10n.T("English", "Español", "Nederlands", "Bahasa Melayu")` in C#
+(`SE_HardwareInserter.Core.Localization`) and `{local:Loc En='...', Es='...', Nl='...', Ms='...'}`
+in XAML (a test checks that no XAML text misses one). Log messages
 and internal argument checks stay in Spanish.
 
 The language is fixed once per Solid Edge session, at the start of `OnConnection`. It is the one
-chosen in the installer, which Inno Setup stores as `Inno Setup: Language` (`english` or `spanish`)
-in the per-user uninstall key (`InstallerLanguage`). Without that value, as in a build registered
-with `dev/register-addin.ps1`, it is Spanish when the Windows display language is Spanish and
-English otherwise.
+chosen in the installer, which Inno Setup stores as `Inno Setup: Language` (`english`, `spanish`,
+`dutch` or `malay`) in the per-user uninstall key (`InstallerLanguage`). Without that value, as in a
+build registered with `dev/register-addin.ps1`, it follows the Windows display language when it is
+Spanish, Dutch or Malay, and is English otherwise (Indonesian is not taken as Malay).
 
-- A new visible text needs both languages. Do not keep one in a constant or a static field: it
+- A new visible text needs all four languages. Do not keep one in a constant or a static field: it
   would be resolved before the language is known.
 - Tests must not set `L10n.Language`: it is process-wide and test classes run in parallel. Unset,
   it is English.
@@ -45,6 +47,9 @@ English otherwise.
 - The registry `Description` and `Summary` are in English in every installation: they are part of
   the registration contract.
 - Messages of the installer's `[Code]` go in `[CustomMessages]`, one line per language.
+- Inno Setup ships no Malay messages: `installer/Languages/Malay.isl` is our translation of the
+  `Default.isl` of Inno Setup 6.7.3. When Inno Setup is upgraded, translate the messages its new
+  `Default.isl` adds (ISCC warns about missing ones and shows them in English).
 
 ## Icon
 

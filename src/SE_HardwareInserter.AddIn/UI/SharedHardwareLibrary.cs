@@ -102,7 +102,7 @@ namespace SE_HardwareInserter.AddIn.UI
             if (error != null)
             {
                 ErrorReported?.Invoke(
-                    L10n.T("The library could not be opened: ", "No se pudo abrir la librería: ") + error.Message);
+                    L10n.T("The library could not be opened: ", "No se pudo abrir la librería: ", "De bibliotheek kon niet worden geopend: ", "Pustaka tidak dapat dibuka: ") + error.Message);
                 Changed?.Invoke(this, EventArgs.Empty);
                 return;
             }
@@ -126,7 +126,7 @@ namespace SE_HardwareInserter.AddIn.UI
                 catch (Exception ex)
                 {
                     ErrorReported?.Invoke(
-                        L10n.T("The chosen folder could not be saved: ", "No se pudo guardar la carpeta elegida: ") +
+                        L10n.T("The chosen folder could not be saved: ", "No se pudo guardar la carpeta elegida: ", "De gekozen map kon niet worden opgeslagen: ", "Folder yang dipilih tidak dapat disimpan: ") +
                         ex.Message);
                 }
             }
@@ -151,7 +151,7 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 if (_disposed || !ReferenceEquals(sender, _library)) return;
                 ErrorReported?.Invoke(
-                    L10n.T("The library could not be refreshed: ", "No se pudo actualizar la librería: ") +
+                    L10n.T("The library could not be refreshed: ", "No se pudo actualizar la librería: ", "De bibliotheek kon niet worden vernieuwd: ", "Pustaka tidak dapat dikemas kini: ") +
                     e.Exception.Message);
             }));
         }

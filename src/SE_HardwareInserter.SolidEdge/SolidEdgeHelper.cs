@@ -80,7 +80,9 @@ namespace SE_HardwareInserter.SolidEdge
                     throw new InvalidOperationException(
                         L10n.T(
                             "The selection is neither a part nor a face of a part of the assembly.",
-                            "La selección no es una pieza ni una cara de una pieza del ensamblaje."));
+                            "La selección no es una pieza ni una cara de una pieza del ensamblaje.",
+                            "De selectie is geen onderdeel en ook geen vlak van een onderdeel van de samenstelling.",
+                            "Pilihan bukan bahagian dan bukan muka bahagian dalam pemasangan."));
                 }
 
                 occupiedCount = RemoveOccupied(assembly, holes);
@@ -118,13 +120,17 @@ namespace SE_HardwareInserter.SolidEdge
                     throw new InvalidOperationException(
                         L10n.T(
                             "The active assembly is not the one of the detection. Detect the holes again.",
-                            "El ensamblaje activo no es el de la detección. Vuelva a detectar los agujeros."));
+                            "El ensamblaje activo no es el de la detección. Vuelva a detectar los agujeros.",
+                            "De actieve samenstelling is niet die van de detectie. Detecteer de gaten opnieuw.",
+                            "Pemasangan aktif bukan pemasangan pengesanan. Kesan lubang sekali lagi."));
                 }
 
                 var supportFace = hole.GetSupportFace(end)
                     ?? throw new InvalidOperationException(L10n.T(
                         "The hole has no support face on that side.",
-                        "El agujero no tiene cara de apoyo en ese lado."));
+                        "El agujero no tiene cara de apoyo en ese lado.",
+                        "Het gat heeft aan die kant geen steunvlak.",
+                        "Lubang tidak mempunyai muka sokongan di sisi itu."));
                 axisReference = CreateOwnedReference(assembly, hole.Occurrence, hole.AxisFace);
                 supportReference = CreateOwnedReference(assembly, hole.Occurrence, supportFace);
                 var supportPoint = GeometryInterop.GetPointOnFace(supportFace);
@@ -317,7 +323,9 @@ namespace SE_HardwareInserter.SolidEdge
                     ComInterop.ReleaseOwned(ref entity);
                     throw new InvalidOperationException(L10n.T(
                         "Click a face of the hole.",
-                        "Haga clic sobre una cara del agujero."));
+                        "Haga clic sobre una cara del agujero.",
+                        "Klik op een vlak van het gat.",
+                        "Klik pada muka lubang."));
                 }
 
                 reference.GetOccurrencesInPath(out topOccurrence, out var subOccurrences, out _, ref path);
@@ -325,14 +333,18 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "Solid Edge did not return the part of the selected face.",
-                        "Solid Edge no devolvió la pieza de la cara seleccionada."));
+                        "Solid Edge no devolvió la pieza de la cara seleccionada.",
+                        "Solid Edge gaf het onderdeel van het geselecteerde vlak niet terug.",
+                        "Solid Edge tidak memulangkan bahagian bagi muka yang dipilih."));
                 }
                 if (subOccurrences > 0 || occurrence.Subassembly)
                 {
                     throw new InvalidOperationException(
                         L10n.T(
                             "The face belongs to a part inside a subassembly. For now, holes are only detected in parts of the active assembly.",
-                            "La cara pertenece a una pieza dentro de un subconjunto. De momento solo se detectan agujeros en piezas del ensamblaje activo."));
+                            "La cara pertenece a una pieza dentro de un subconjunto. De momento solo se detectan agujeros en piezas del ensamblaje activo.",
+                            "Het vlak hoort bij een onderdeel binnen een subsamenstelling. Voorlopig worden gaten alleen gedetecteerd in onderdelen van de actieve samenstelling.",
+                            "Muka itu milik bahagian di dalam subpemasangan. Buat masa ini, lubang hanya dikesan dalam bahagian pemasangan aktif."));
                 }
 
                 var faceIds = HoleScanner.ReadFeatureFaceIds(face, out var feature);
@@ -361,7 +373,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "Solid Edge did not return a valid assembly Reference.",
-                        "Solid Edge no devolvió una Reference de ensamblaje válida."));
+                        "Solid Edge no devolvió una Reference de ensamblaje válida.",
+                        "Solid Edge gaf geen geldige Reference van de samenstelling terug.",
+                        "Solid Edge tidak memulangkan Reference pemasangan yang sah."));
                 }
                 created = null;
                 return reference;
@@ -496,7 +510,9 @@ namespace SE_HardwareInserter.SolidEdge
                         cleanupDiagnostics.Add(new InvalidOperationException(
                             L10n.T(
                                 "The occurrence created before BeginInsertion failed could not be deleted.",
-                                "No se pudo eliminar la occurrence creada antes de fallar BeginInsertion."),
+                                "No se pudo eliminar la occurrence creada antes de fallar BeginInsertion.",
+                                "De occurrence die is gemaakt voordat BeginInsertion mislukte, kon niet worden verwijderd.",
+                                "Occurrence yang dicipta sebelum BeginInsertion gagal tidak dapat dipadam."),
                             cleanupException));
                     }
 
@@ -564,7 +580,9 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 throw new InvalidOperationException(L10n.T(
                     "The active document is not a supported assembly.",
-                    "El documento activo no es un ensamblaje compatible."));
+                    "El documento activo no es un ensamblaje compatible.",
+                    "Het actieve document is geen ondersteunde samenstelling.",
+                    "Dokumen aktif bukan pemasangan yang disokong."));
             }
 
             object? activeDocument = null;
@@ -575,7 +593,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "Solid Edge did not return a valid AssemblyDocument.",
-                        "Solid Edge no devolvió un AssemblyDocument válido."));
+                        "Solid Edge no devolvió un AssemblyDocument válido.",
+                        "Solid Edge gaf geen geldig AssemblyDocument terug.",
+                        "Solid Edge tidak memulangkan AssemblyDocument yang sah."));
                 }
                 activeDocument = null;
                 return assembly;
@@ -594,7 +614,9 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 throw new InvalidOperationException(L10n.T(
                     "Save the assembly before inserting hardware.",
-                    "Guarde el ensamblaje antes de insertar hardware."));
+                    "Guarde el ensamblaje antes de insertar hardware.",
+                    "Sla de samenstelling op voordat u hardware invoegt.",
+                    "Simpan pemasangan sebelum memasukkan perkakasan."));
             }
             return new AssemblyIdentity(directory, fullName);
         }

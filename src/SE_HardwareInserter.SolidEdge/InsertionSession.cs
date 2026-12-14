@@ -40,7 +40,9 @@ namespace SE_HardwareInserter.SolidEdge
         internal InsertionRollbackException(RollbackResult result)
             : base(L10n.T(
                 $"The temporary occurrence could not be removed ({result.Diagnostics.Count} cleanup diagnostic(s)).",
-                $"La occurrence provisional no pudo eliminarse ({result.Diagnostics.Count} diagnóstico(s) de limpieza)."))
+                $"La occurrence provisional no pudo eliminarse ({result.Diagnostics.Count} diagnóstico(s) de limpieza).",
+                $"De tijdelijke occurrence kon niet worden verwijderd ({result.Diagnostics.Count} opruimdiagnose(s)).",
+                $"Occurrence sementara tidak dapat dialih keluar ({result.Diagnostics.Count} diagnostik pembersihan)."))
         {
             Result = result;
         }
@@ -55,7 +57,9 @@ namespace SE_HardwareInserter.SolidEdge
             : base(
                 L10n.T(
                     $"The insertion failed and the cleanup was left incomplete ({rollback.Failures.Count} failure(s)).",
-                    $"La operación de inserción falló y la limpieza quedó incompleta ({rollback.Failures.Count} fallo(s))."),
+                    $"La operación de inserción falló y la limpieza quedó incompleta ({rollback.Failures.Count} fallo(s)).",
+                    $"Het invoegen is mislukt en het opruimen is onvolledig gebleven ({rollback.Failures.Count} fout(en)).",
+                    $"Pemasukan gagal dan pembersihan tidak lengkap ({rollback.Failures.Count} kegagalan)."),
                 operationFailure)
         {
             Rollback = rollback;
@@ -260,7 +264,9 @@ namespace SE_HardwareInserter.SolidEdge
             if (_disposed) throw new ObjectDisposedException(nameof(InsertionSession));
             if (_committed) throw new InvalidOperationException(L10n.T(
                 "A committed insertion cannot be rolled back from this session.",
-                "Una inserción confirmada no puede revertirse desde esta sesión."));
+                "Una inserción confirmada no puede revertirse desde esta sesión.",
+                "Een bevestigde invoeging kan vanuit deze sessie niet ongedaan worden gemaakt.",
+                "Pemasukan yang telah disahkan tidak boleh dibatalkan daripada sesi ini."));
             LogInfo("rollback", "Comienza el rollback explícito.");
             _failed = true;
             var result = RollbackInternal();
@@ -301,10 +307,14 @@ namespace SE_HardwareInserter.SolidEdge
             if (_disposed) throw new ObjectDisposedException(nameof(InsertionSession));
             if (_committed) throw new InvalidOperationException(L10n.T(
                 "The insertion was already committed.",
-                "La inserción ya fue confirmada."));
+                "La inserción ya fue confirmada.",
+                "De invoeging is al bevestigd.",
+                "Pemasukan sudah disahkan."));
             if (_failed) throw new InvalidOperationException(L10n.T(
                 "The insertion failed and a rollback was already attempted.",
-                "La inserción falló y ya se intentó revertir."));
+                "La inserción falló y ya se intentó revertir.",
+                "De invoeging is mislukt en er is al geprobeerd deze ongedaan te maken.",
+                "Pemasukan gagal dan pembatalan sudah dicuba."));
         }
 
         private void ValidateHole(CapturedHoleGeometry hole)
@@ -315,14 +325,18 @@ namespace SE_HardwareInserter.SolidEdge
                 throw new InvalidOperationException(
                     L10n.T(
                         "The captured geometry belongs to another assembly. Capture the hole again.",
-                        "La geometría capturada pertenece a otro ensamblaje. Vuelva a capturar el agujero."));
+                        "La geometría capturada pertenece a otro ensamblaje. Vuelva a capturar el agujero.",
+                        "De vastgelegde geometrie hoort bij een andere samenstelling. Leg het gat opnieuw vast.",
+                        "Geometri yang ditangkap milik pemasangan lain. Tangkap lubang itu sekali lagi."));
             }
             if (!string.Equals(hole.AssemblyFullName, _assemblyFullName, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     L10n.T(
                         "The path of the assembly changed since the capture. Capture the hole again.",
-                        "La identidad de ruta del ensamblaje cambió desde la captura. Vuelva a capturar el agujero."));
+                        "La identidad de ruta del ensamblaje cambió desde la captura. Vuelva a capturar el agujero.",
+                        "Het pad van de samenstelling is gewijzigd sinds het vastleggen. Leg het gat opnieuw vast.",
+                        "Laluan pemasangan telah berubah sejak tangkapan. Tangkap lubang itu sekali lagi."));
             }
         }
 
@@ -340,7 +354,9 @@ namespace SE_HardwareInserter.SolidEdge
                     throw new InvalidOperationException(
                         L10n.T(
                             "The selected face does not belong to the hardware just inserted.",
-                            "La cara seleccionada no pertenece al hardware recién insertado."));
+                            "La cara seleccionada no pertenece al hardware recién insertado.",
+                            "Het geselecteerde vlak hoort niet bij de zojuist ingevoegde hardware.",
+                            "Muka yang dipilih bukan milik perkakasan yang baru dimasukkan."));
                 }
             }
             finally
@@ -359,7 +375,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "Solid Edge did not return a valid assembly Reference.",
-                        "Solid Edge no devolvió una Reference de ensamblaje válida."));
+                        "Solid Edge no devolvió una Reference de ensamblaje válida.",
+                        "Solid Edge gaf geen geldige Reference van de samenstelling terug.",
+                        "Solid Edge tidak memulangkan Reference pemasangan yang sah."));
                 }
                 created = null;
                 return reference;
@@ -399,12 +417,16 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 throw new InvalidOperationException(L10n.T(
                     "The support reference or support point of the hardware is missing.",
-                    "Faltan la referencia o el punto de apoyo del hardware."));
+                    "Faltan la referencia o el punto de apoyo del hardware.",
+                    "De steunreferentie of het steunpunt van de hardware ontbreekt.",
+                    "Rujukan sokongan atau titik sokongan perkakasan tiada."));
             }
             var holeSupportPoint = hole.SupportPoint
                 ?? throw new InvalidOperationException(L10n.T(
                     "The capture does not keep the support point.",
-                    "La captura no conserva el punto de apoyo."));
+                    "La captura no conserva el punto de apoyo.",
+                    "Het vastleggen bewaart het steunpunt niet.",
+                    "Tangkapan tidak menyimpan titik sokongan."));
 
             // El plano se aplica primero porque es el que fija el sentido del tornillo. En SE 2026
             // NormalsAligned=true es el que deja la cabeza contra el apoyo con estas caras; como el
@@ -513,14 +535,18 @@ namespace SE_HardwareInserter.SolidEdge
                 : new InvalidOperationException(
                     L10n.T(
                         "The hardware ended up with its head inside the hole; that position is not kept.",
-                        "El hardware quedó con la cabeza hacia dentro del agujero; no se conserva esa posición."));
+                        "El hardware quedó con la cabeza hacia dentro del agujero; no se conserva esa posición.",
+                        "De kop van de hardware is in het gat terechtgekomen; die positie wordt niet behouden.",
+                        "Kepala perkakasan berada di dalam lubang; kedudukan itu tidak dikekalkan."));
         }
 
         private static InvalidOperationException CreateUncheckedOrientationException() =>
             new InvalidOperationException(
                 L10n.T(
                     "It could not be checked which way the head of the hardware faces; that position is not kept.",
-                    "No se pudo comprobar hacia dónde queda la cabeza del hardware; no se conserva esa posición."));
+                    "No se pudo comprobar hacia dónde queda la cabeza del hardware; no se conserva esa posición.",
+                    "Er kon niet worden gecontroleerd welke kant de kop van de hardware op wijst; die positie wordt niet behouden.",
+                    "Arah kepala perkakasan tidak dapat disemak; kedudukan itu tidak dikekalkan."));
 
         private void DeleteOwnedRelations()
         {
@@ -544,7 +570,9 @@ namespace SE_HardwareInserter.SolidEdge
                 occurrenceRelations = occurrenceRelationsObject as Relations3d
                     ?? throw new InvalidOperationException(L10n.T(
                         "Solid Edge did not return the relationships of the occurrence.",
-                        "Solid Edge no devolvió las relaciones de la occurrence."));
+                        "Solid Edge no devolvió las relaciones de la occurrence.",
+                        "Solid Edge gaf de relaties van de occurrence niet terug.",
+                        "Solid Edge tidak memulangkan hubungan occurrence itu."));
                 occurrenceRelationsObject = null;
 
                 for (var index = 1; index <= occurrenceRelations.Count; index++)
@@ -590,7 +618,9 @@ namespace SE_HardwareInserter.SolidEdge
             Relation3dDetailedStatusConstants detailedStatus) =>
             new InvalidOperationException(L10n.T(
                 $"The {relationName} relationship was not solved (Status={status}, DetailedStatus={detailedStatus}).",
-                $"La relación {relationName} no quedó resuelta (Status={status}, DetailedStatus={detailedStatus})."));
+                $"La relación {relationName} no quedó resuelta (Status={status}, DetailedStatus={detailedStatus}).",
+                $"De relatie {relationName} is niet opgelost (Status={status}, DetailedStatus={detailedStatus}).",
+                $"Hubungan {relationName} tidak diselesaikan (Status={status}, DetailedStatus={detailedStatus})."));
 
         private RollbackResult MarkFailedAndRollback()
         {
@@ -617,7 +647,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     failures.Add(new InvalidOperationException(L10n.T(
                         "The planar relationship could not be deleted.",
-                        "No se pudo eliminar la relación planar."), ex));
+                        "No se pudo eliminar la relación planar.",
+                        "De vlakke relatie kon niet worden verwijderd.",
+                        "Hubungan satah tidak dapat dipadam."), ex));
                 }
             }
             if (!_axialDeleted && _axial != null)
@@ -631,7 +663,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     failures.Add(new InvalidOperationException(L10n.T(
                         "The axial relationship could not be deleted.",
-                        "No se pudo eliminar la relación axial."), ex));
+                        "No se pudo eliminar la relación axial.",
+                        "De axiale relatie kon niet worden verwijderd.",
+                        "Hubungan paksi tidak dapat dipadam."), ex));
                 }
             }
             if (!_occurrenceDeleted && _occurrence != null)
@@ -645,7 +679,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     failures.Add(new InvalidOperationException(L10n.T(
                         "The temporary occurrence could not be deleted.",
-                        "No se pudo eliminar la occurrence provisional."), ex));
+                        "No se pudo eliminar la occurrence provisional.",
+                        "De tijdelijke occurrence kon niet worden verwijderd.",
+                        "Occurrence sementara tidak dapat dipadam."), ex));
                 }
             }
             _rollbackFailures.AddRange(failures);

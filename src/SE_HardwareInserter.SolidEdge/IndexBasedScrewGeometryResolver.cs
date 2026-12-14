@@ -41,7 +41,9 @@ namespace SE_HardwareInserter.SolidEdge
                     return ScrewGeometryResolution.CreateUnsupported(
                         L10n.T(
                             "The inserted hardware is a subassembly; automatic resolution only supports parts.",
-                            "El hardware insertado es un subconjunto; la resolución automática solo admite piezas."));
+                            "El hardware insertado es un subconjunto; la resolución automática solo admite piezas.",
+                            "De ingevoegde hardware is een subsamenstelling; automatische bepaling ondersteunt alleen onderdelen.",
+                            "Perkakasan yang dimasukkan ialah subpemasangan; penentuan automatik hanya menyokong bahagian."));
                 }
 
                 bodyObject = GetOwnedPartBody(screwOccurrence);
@@ -51,7 +53,9 @@ namespace SE_HardwareInserter.SolidEdge
                     return ScrewGeometryResolution.CreateUnsupported(
                         L10n.T(
                             "The occurrence does not expose a Body compatible with the loaded interop.",
-                            "La occurrence no expone un Body compatible con la interop cargada."));
+                            "La occurrence no expone un Body compatible con la interop cargada.",
+                            "De occurrence biedt geen Body die compatibel is met de geladen interop.",
+                            "Occurrence tidak menyediakan Body yang serasi dengan interop yang dimuatkan."));
                 }
 
                 facesObject = body.Faces[FeatureTopologyQueryTypeConstants.igQueryAll];
@@ -61,7 +65,9 @@ namespace SE_HardwareInserter.SolidEdge
                     return ScrewGeometryResolution.CreateUnsupported(
                         L10n.T(
                             "The Body does not expose a Faces collection compatible with the loaded interop.",
-                            "El Body no expone una colección Faces compatible con la interop cargada."));
+                            "El Body no expone una colección Faces compatible con la interop cargada.",
+                            "De Body biedt geen Faces-verzameling die compatibel is met de geladen interop.",
+                            "Body tidak menyediakan koleksi Faces yang serasi dengan interop yang dimuatkan."));
                 }
 
                 for (var index = 1; index <= faces.Count; index++)
@@ -135,7 +141,9 @@ namespace SE_HardwareInserter.SolidEdge
                         classification.Message +
                         L10n.T(
                             " The topology was incomplete and does not allow confirming the pair automatically.",
-                            " La topología estaba incompleta y no permite confirmar automáticamente la pareja."));
+                            " La topología estaba incompleta y no permite confirmar automáticamente la pareja.",
+                            " De topologie was onvolledig en laat niet toe het paar automatisch te bevestigen.",
+                            " Topologi tidak lengkap dan tidak membenarkan pasangan itu disahkan secara automatik."));
                 }
 
                 var selectedCylinder = cylinderCandidates.Single(
@@ -209,7 +217,9 @@ namespace SE_HardwareInserter.SolidEdge
             topologyIncomplete
                 ? message + L10n.T(
                     " Part of the topology could not be described reliably.",
-                    " Parte de la topología no pudo describirse con seguridad.")
+                    " Parte de la topología no pudo describirse con seguridad.",
+                    " Een deel van de topologie kon niet betrouwbaar worden beschreven.",
+                    " Sebahagian topologi tidak dapat diterangkan dengan pasti.")
                 : message;
 
         private sealed class OwnedCylinderCandidate : IDisposable
@@ -228,7 +238,9 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 var face = _face ?? throw new InvalidOperationException(L10n.T(
                     "The cylindrical face was already transferred.",
-                    "La cara cilíndrica ya fue transferida."));
+                    "La cara cilíndrica ya fue transferida.",
+                    "Het cilindrische vlak is al overgedragen.",
+                    "Muka silinder sudah dipindahkan."));
                 _face = null;
                 return face;
             }
@@ -255,7 +267,9 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 var face = _face ?? throw new InvalidOperationException(L10n.T(
                     "The flat face was already transferred.",
-                    "La cara plana ya fue transferida."));
+                    "La cara plana ya fue transferida.",
+                    "Het vlakke oppervlak is al overgedragen.",
+                    "Muka rata sudah dipindahkan."));
                 _face = null;
                 return face;
             }

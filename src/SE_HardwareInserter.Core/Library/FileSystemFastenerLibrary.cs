@@ -211,7 +211,9 @@ namespace SE_HardwareInserter.Core.Library
                 throw new ArgumentException(
                     L10n.T(
                         "The library root folder cannot be empty.",
-                        "La carpeta raíz de la librería no puede estar vacía."),
+                        "La carpeta raíz de la librería no puede estar vacía.",
+                        "De hoofdmap van de bibliotheek mag niet leeg zijn.",
+                        "Folder akar pustaka tidak boleh kosong."),
                     nameof(rootPath));
             }
 
@@ -220,7 +222,9 @@ namespace SE_HardwareInserter.Core.Library
             {
                 throw new DirectoryNotFoundException(L10n.T(
                     $"The library folder '{rootPath}' does not exist.",
-                    $"No existe la carpeta de librería '{rootPath}'."));
+                    $"No existe la carpeta de librería '{rootPath}'.",
+                    $"De bibliotheekmap '{rootPath}' bestaat niet.",
+                    $"Folder pustaka '{rootPath}' tidak wujud."));
             }
 
             return normalizedRoot;

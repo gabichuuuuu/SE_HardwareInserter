@@ -124,13 +124,17 @@ namespace SE_HardwareInserter.SolidEdge
                 throw new InvalidOperationException(
                     L10n.T(
                         "The selection is a subassembly. Select a part of the active assembly.",
-                        "La selección es un subconjunto. Seleccione una pieza del ensamblaje activo."));
+                        "La selección es un subconjunto. Seleccione una pieza del ensamblaje activo.",
+                        "De selectie is een subsamenstelling. Selecteer een onderdeel van de actieve samenstelling.",
+                        "Pilihan ialah subpemasangan. Pilih bahagian daripada pemasangan aktif."));
             }
             if (!FaceGeometryReader.TryReadMatrix(occurrence, out var matrix))
             {
                 throw new InvalidOperationException(L10n.T(
                     "Solid Edge did not return the position of the selected part.",
-                    "Solid Edge no devolvió la posición de la pieza seleccionada."));
+                    "Solid Edge no devolvió la posición de la pieza seleccionada.",
+                    "Solid Edge gaf de positie van het geselecteerde onderdeel niet terug.",
+                    "Solid Edge tidak memulangkan kedudukan bahagian yang dipilih."));
             }
 
             var occurrenceName = occurrence.Name;
@@ -147,14 +151,18 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "The selected part has no readable design body.",
-                        "La pieza seleccionada no tiene un cuerpo de diseño legible."));
+                        "La pieza seleccionada no tiene un cuerpo de diseño legible.",
+                        "Het geselecteerde onderdeel heeft geen leesbaar ontwerplichaam.",
+                        "Bahagian yang dipilih tidak mempunyai jasad reka bentuk yang boleh dibaca."));
                 }
                 facesObject = body.Faces[FeatureTopologyQueryTypeConstants.igQueryAll];
                 if (!(facesObject is Faces faces))
                 {
                     throw new InvalidOperationException(L10n.T(
                         "Solid Edge did not return the faces of the selected part.",
-                        "Solid Edge no devolvió las caras de la pieza seleccionada."));
+                        "Solid Edge no devolvió las caras de la pieza seleccionada.",
+                        "Solid Edge gaf de vlakken van het geselecteerde onderdeel niet terug.",
+                        "Solid Edge tidak memulangkan muka bahagian yang dipilih."));
                 }
 
                 for (var index = 1; index <= faces.Count; index++)

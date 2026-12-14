@@ -230,7 +230,9 @@ namespace SE_HardwareInserter.Core.Geometry
                         FastenerGeometryStatus.Ambiguous,
                         L10n.T(
                             "The shank has support faces at both ends; use guided selection.",
-                            "El vástago tiene caras de apoyo en sus dos extremos; use selección guiada."));
+                            "El vástago tiene caras de apoyo en sus dos extremos; use selección guiada.",
+                            "De schacht heeft steunvlakken aan beide uiteinden; gebruik begeleide selectie.",
+                            "Batang mempunyai muka sokongan di kedua-dua hujung; gunakan pemilihan berpandu."));
                 }
                 if (hasUnverified)
                 {
@@ -238,13 +240,17 @@ namespace SE_HardwareInserter.Core.Geometry
                         FastenerGeometryStatus.Ambiguous,
                         L10n.T(
                             "There are compatible candidates, but data is missing to prove which plane is the seat.",
-                            "Hay candidatos compatibles, pero faltan datos para demostrar qué plano es el asiento."));
+                            "Hay candidatos compatibles, pero faltan datos para demostrar qué plano es el asiento.",
+                            "Er zijn passende kandidaten, maar er ontbreken gegevens om aan te tonen welk vlak het zitvlak is.",
+                            "Terdapat calon yang serasi, tetapi data tidak mencukupi untuk membuktikan satah mana yang menjadi dudukan."));
                 }
                 return Unresolved(
                     FastenerGeometryStatus.Unsupported,
                     L10n.T(
                         "There is no shank matching the hole diameter with a seat face at its end.",
-                        "No hay un vástago compatible con el diámetro del agujero y una cara de asiento en su extremo."));
+                        "No hay un vástago compatible con el diámetro del agujero y una cara de asiento en su extremo.",
+                        "Er is geen schacht die bij de gatdiameter past met een zitvlak aan het uiteinde.",
+                        "Tiada batang yang sepadan dengan diameter lubang dan mempunyai muka dudukan di hujungnya."));
             }
 
             if (hasUnverified || hasTwoEndedGroup)
@@ -253,7 +259,9 @@ namespace SE_HardwareInserter.Core.Geometry
                     FastenerGeometryStatus.Ambiguous,
                     L10n.T(
                         "There is a valid pair and other candidates that cannot be ruled out; use guided selection.",
-                        "Hay una pareja válida y otros candidatos que no pueden descartarse; use selección guiada."));
+                        "Hay una pareja válida y otros candidatos que no pueden descartarse; use selección guiada.",
+                        "Er is een geldig paar en er zijn andere kandidaten die niet kunnen worden uitgesloten; gebruik begeleide selectie.",
+                        "Terdapat pasangan yang sah dan calon lain yang tidak dapat diketepikan; gunakan pemilihan berpandu."));
             }
 
             resolved.Sort((first, second) => second.Score.CompareTo(first.Score));
@@ -264,7 +272,9 @@ namespace SE_HardwareInserter.Core.Geometry
                     FastenerGeometryStatus.Ambiguous,
                     L10n.T(
                         "There are several compatible shanks and none is clearly dominant; use guided selection.",
-                        "Hay varios vástagos compatibles sin uno dominante inequívoco; use selección guiada."));
+                        "Hay varios vástagos compatibles sin uno dominante inequívoco; use selección guiada.",
+                        "Er zijn meerdere passende schachten en geen enkele is duidelijk dominant; gebruik begeleide selectie.",
+                        "Terdapat beberapa batang yang serasi dan tiada satu pun yang jelas dominan; gunakan pemilihan berpandu."));
             }
 
             return new FastenerGeometryClassification(
@@ -274,7 +284,9 @@ namespace SE_HardwareInserter.Core.Geometry
                 best.DiameterMm,
                 L10n.T(
                     "The shank and the seat form a dominant compatible pair.",
-                    "El vástago y el asiento forman una pareja compatible dominante."));
+                    "El vástago y el asiento forman una pareja compatible dominante.",
+                    "De schacht en het zitvlak vormen een dominant passend paar.",
+                    "Batang dan dudukan membentuk pasangan serasi yang dominan."));
         }
 
         private static FastenerGeometryClassification Unresolved(FastenerGeometryStatus status, string message) =>

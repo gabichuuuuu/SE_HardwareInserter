@@ -111,10 +111,12 @@ namespace SE_HardwareInserter.AddIn.UI
                 var reason = exception is Win32Exception
                     ? L10n.T(
                         "Windows did not allow the installer to start.",
-                        "Windows no dejó arrancar el instalador.")
+                        "Windows no dejó arrancar el instalador.",
+                        "Windows heeft het installatieprogramma niet laten starten.",
+                        "Windows tidak membenarkan pemasang dimulakan.")
                     : exception is InvalidDataException
                         ? exception.Message
-                        : L10n.T("The installer could not be downloaded.", "No se pudo descargar el instalador.");
+                        : L10n.T("The installer could not be downloaded.", "No se pudo descargar el instalador.", "Het installatieprogramma kon niet worden gedownload.", "Pemasang tidak dapat dimuat turun.");
                 SetState(UpdateState.Failed, reason);
             }
         }

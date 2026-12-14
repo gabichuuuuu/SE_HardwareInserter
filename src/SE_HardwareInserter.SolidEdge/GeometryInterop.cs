@@ -21,7 +21,9 @@ namespace SE_HardwareInserter.SolidEdge
                     throw new InvalidOperationException(
                         L10n.T(
                             "The selected reference does not point to a Solid Edge face.",
-                            "La referencia seleccionada no apunta a una cara de Solid Edge."));
+                            "La referencia seleccionada no apunta a una cara de Solid Edge.",
+                            "De geselecteerde referentie verwijst niet naar een vlak van Solid Edge.",
+                            "Rujukan yang dipilih tidak menunjuk kepada muka Solid Edge."));
                 }
 
                 entity = null;
@@ -43,7 +45,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "The axial reference does not point to a cylindrical face.",
-                        "La referencia axial no apunta a una cara cilíndrica."));
+                        "La referencia axial no apunta a una cara cilíndrica.",
+                        "De axiale referentie verwijst niet naar een cilindrisch vlak.",
+                        "Rujukan paksi tidak menunjuk kepada muka silinder."));
                 }
 
                 const double MetresToMillimetres = 1000.0;
@@ -52,7 +56,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "The cylindrical face returned an invalid radius.",
-                        "La cara cilíndrica devolvió un radio no válido."));
+                        "La cara cilíndrica devolvió un radio no válido.",
+                        "Het cilindrische vlak gaf een ongeldige straal terug.",
+                        "Muka silinder memulangkan jejari yang tidak sah."));
                 }
                 return diameter;
             }
@@ -66,14 +72,18 @@ namespace SE_HardwareInserter.SolidEdge
         {
             EnsureGeometry<Cylinder>(face, L10n.T(
                 "The axial reference does not point to a cylindrical face.",
-                "La referencia axial no apunta a una cara cilíndrica."));
+                "La referencia axial no apunta a una cara cilíndrica.",
+                "De axiale referentie verwijst niet naar een cilindrisch vlak.",
+                "Rujukan paksi tidak menunjuk kepada muka silinder."));
         }
 
         public static void EnsurePlane(Face face)
         {
             EnsureGeometry<Plane>(face, L10n.T(
                 "The support reference does not point to a flat face.",
-                "La referencia de apoyo no apunta a una cara plana."));
+                "La referencia de apoyo no apunta a una cara plana.",
+                "De steunreferentie verwijst niet naar een vlak oppervlak.",
+                "Rujukan sokongan tidak menunjuk kepada muka rata."));
         }
 
         public static Array GetPointOnFace(Face face)
@@ -87,7 +97,9 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 throw new InvalidOperationException(L10n.T(
                     "Solid Edge returned an invalid parametric range.",
-                    "Solid Edge devolvió un rango paramétrico no válido."));
+                    "Solid Edge devolvió un rango paramétrico no válido.",
+                    "Solid Edge gaf een ongeldig parameterbereik terug.",
+                    "Solid Edge memulangkan julat parametrik yang tidak sah."));
             }
 
             Array parameters = new double[2];
@@ -100,7 +112,9 @@ namespace SE_HardwareInserter.SolidEdge
             {
                 throw new InvalidOperationException(L10n.T(
                     "Solid Edge did not return a valid XYZ point on the face.",
-                    "Solid Edge no devolvió un punto XYZ válido sobre la cara."));
+                    "Solid Edge no devolvió un punto XYZ válido sobre la cara.",
+                    "Solid Edge gaf geen geldig XYZ-punt op het vlak terug.",
+                    "Solid Edge tidak memulangkan titik XYZ yang sah pada muka."));
             }
 
             var result = new double[3];
@@ -111,7 +125,9 @@ namespace SE_HardwareInserter.SolidEdge
                 {
                     throw new InvalidOperationException(L10n.T(
                         "Solid Edge returned non-finite coordinates on the face.",
-                        "Solid Edge devolvió coordenadas no finitas sobre la cara."));
+                        "Solid Edge devolvió coordenadas no finitas sobre la cara.",
+                        "Solid Edge gaf niet-eindige coördinaten op het vlak terug.",
+                        "Solid Edge memulangkan koordinat tidak terhingga pada muka."));
                 }
                 result[index] = value;
             }

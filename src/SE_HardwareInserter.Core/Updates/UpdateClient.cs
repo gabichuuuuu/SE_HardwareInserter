@@ -111,7 +111,9 @@ namespace SE_HardwareInserter.Core.Updates
                 {
                     throw new InvalidDataException(L10n.T(
                         "The downloaded installer does not match the published one (SHA-256); it was discarded.",
-                        "El instalador descargado no coincide con el publicado (SHA-256); se ha descartado."));
+                        "El instalador descargado no coincide con el publicado (SHA-256); se ha descartado.",
+                        "Het gedownloade installatieprogramma komt niet overeen met het gepubliceerde (SHA-256); het is verwijderd.",
+                        "Pemasang yang dimuat turun tidak sepadan dengan yang diterbitkan (SHA-256); ia telah dibuang."));
                 }
 
                 if (File.Exists(path)) File.Delete(path);
