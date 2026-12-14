@@ -66,13 +66,23 @@ se usan los textos en español. Para cambiarlo, vuelve a ejecutar el instalador 
    con **Insertar Hardware**.
 2. Pulsa **Carpeta...** y elige la carpeta raíz de tu librería de `.par` (con subcarpetas). Se
    recuerda.
-3. Elige **Operación** o **Pieza**, pulsa **Detectar agujeros** y haz clic en el modelo. Clic
-   derecho, Intro o Esc para terminar.
-4. Elige un diámetro de la lista y después el hardware en el árbol. El árbol aparece con las
-   carpetas cerradas y recuerda las que abres; las abre todas mientras el filtro o un agujero
-   detectado lo reducen.
-5. Pulsa **Aceptar** (o doble clic). **Invertir lado de entrada** cambia el lado por el que entra
-   la cabeza.
+3. **1. Selecciona en Solid Edge**: pulsa **Seleccionar agujeros o vástagos** y haz clic en el
+   modelo. Lo que pulses decide qué se toma:
+   - la pared de un agujero: los agujeros de su operación;
+   - otra cara de una pieza: todos los agujeros de la pieza;
+   - el vástago o la rosca de un tornillo: ese vástago, para ponerle tuercas y arandelas.
+
+   Clic derecho, Intro o Esc para terminar. Los agujeros que siguen por piezas apiladas cuentan como
+   uno, y los que ya tienen hardware se omiten.
+4. **2. Elige el hardware**: queda elegido el grupo que pulsaste y el árbol muestra solo lo que le
+   encaja: tornillos de su medida en un agujero (la de la rosca en uno roscado), tuercas y arandelas
+   de su medida en un vástago. La primera vez el panel identifica cada candidato por su geometría,
+   lo que tarda un momento. El árbol aparece con las carpetas cerradas y recuerda las que abres; las
+   abre todas mientras está filtrado.
+5. **3. Coloca**: pulsa **Colocar** (o doble clic). Un tornillo va en cada agujero del grupo; una
+   tuerca o arandela va en cada vástago, contra la cara libre por donde sale (o contra la arandela
+   ya puesta, así que coloca primero la arandela). **Invertir lado de entrada** elige el otro lado
+   cuando los dos son posibles.
 
 También en el panel:
 
@@ -84,12 +94,17 @@ También en el panel:
   el add-in guarda una copia con el nombre nuevo y cambia a ella todas las piezas del ensamblaje que
   usaban el archivo anterior, con su posición y sus relaciones. Después guarda el ensamblaje. El
   archivo anterior se queda en `Hardware` por si lo usa otro ensamblaje.
-- **Mostrar toda la librería**: enseña también, atenuado, lo que no encaja o no tiene diámetro.
+- **Mostrar toda la librería**: enseña también, atenuado, lo que no encaja o no se pudo identificar.
 
 ## Preparar la librería
 
-Cada `.par` necesita su diámetro nominal en una propiedad personalizada llamada `d`. Una pieza
-encaja en un agujero si su diámetro está entre el 75 % y el 100 % del diámetro del agujero.
+Cada `.par` debería llevar su diámetro nominal en una propiedad personalizada llamada `d`; sin
+ella se usa el diámetro de su vástago o taladro. Si una pieza es un tornillo (tiene vástago) o una
+tuerca o arandela (tiene un taladro que la atraviesa y nada más estrecho alrededor) se lee de su
+geometría, nunca de nombres de archivo o carpeta. Un tornillo encaja en un agujero de paso si su
+diámetro está entre un 80 % (agujeros de paso de la serie basta de ISO 273) y el 100 % del
+diámetro del agujero, y en uno
+roscado si coincide con la rosca. Una tuerca o arandela encaja en un vástago de su medida.
 
 Para que todos los usuarios arranquen con la misma librería, coloca un `defaults.json` junto a las
 DLL instaladas (`%LocalAppData%\SE_HardwareInserter\`):

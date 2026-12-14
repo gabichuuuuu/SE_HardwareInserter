@@ -63,13 +63,23 @@ below are the English ones. To change the language, run the installer again and 
    with **Insert Hardware**.
 2. Click **Folder...** and choose the root folder of your `.par` library (subfolders included).
    It is remembered.
-3. Choose **Feature** or **Part**, click **Detect holes** and click in the model.
-   Right-click, Enter or Esc to finish.
-4. Pick a diameter from the list, then the hardware in the tree. The tree starts with its folders
-   closed and remembers the ones you open; it opens all of them while the filter or a detected hole
-   narrows it down.
-5. Click **Accept** (or double-click). Use **Flip entry side** to flip the side the head
-   goes in.
+3. **1. Select in Solid Edge**: click **Select holes or shafts** and click in the model. What you
+   click decides what is taken:
+   - the wall of a hole: the holes of its feature;
+   - another face of a part: all the holes of the part;
+   - the shank or thread of a bolt: that shaft, to put nuts and washers on it.
+
+   Right-click, Enter or Esc to finish. Holes that continue through stacked parts count as one, and
+   holes that already have hardware are skipped.
+4. **2. Choose the hardware**: the group you clicked is selected and the tree shows only what fits
+   it: bolts of its size in a hole (the thread size in a tapped hole), nuts and washers of its size
+   on a shaft. The first time, the panel identifies each candidate from its geometry, which takes a
+   moment. The tree starts with its folders closed and remembers the ones you open; it opens all of
+   them while it is filtered.
+5. **3. Place**: click **Place** (or double-click). A bolt goes in every hole of the group; a nut
+   or washer goes on every shaft, against the free face where the shaft comes out (or against the
+   washer already there, so place the washer first). Use **Flip entry side** when both sides are
+   possible.
 
 Also in the panel:
 
@@ -80,12 +90,16 @@ Also in the panel:
   the new name and switches every part of the assembly that used the old file to it, keeping
   positions and relations. Save the assembly afterwards. The old file stays in `Hardware` in case
   another assembly uses it.
-- **Show the whole library**: also lists, dimmed, what doesn't fit or has no diameter.
+- **Show the whole library**: also lists, dimmed, what doesn't fit or could not be identified.
 
 ## Preparing the library
 
-Each `.par` needs its nominal diameter in a custom property named `d`. A part fits a hole when
-its diameter is between 75 % and 100 % of the hole diameter.
+Each `.par` should have its nominal diameter in a custom property named `d`; without it, the
+diameter of the shank or bore is used. Whether a part is a bolt (it has a shank) or a nut or washer
+(it has a bore through it and nothing narrower around it) is read from its geometry, never from
+file or folder names. A bolt fits a clearance hole when its diameter is between about 80 % (the
+coarse clearance holes of ISO 273) and 100 % of the hole diameter, and a tapped hole when it matches the thread. A
+nut or washer fits a shaft of its own size.
 
 To give every user the same library, place a `defaults.json` next to the installed DLLs
 (`%LocalAppData%\SE_HardwareInserter\`):

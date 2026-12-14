@@ -37,6 +37,11 @@ namespace SE_HardwareInserter.AddIn.UI
         private readonly IAppLogger _logger;
         private readonly DispatcherTimer _filterTimer;
         private readonly List<DetectedHole> _holes = new List<DetectedHole>();
+        private readonly List<DetectedShaft> _shafts = new List<DetectedShaft>();
+        private List<LibraryItem> _pendingShapes = new List<LibraryItem>();
+        private bool _classifying;
+        private int _classifiedCount;
+        private int _classificationTotal;
         private readonly HoleHighlighter _highlighter = new HoleHighlighter();
         private LocateCommand? _locate;
         private bool _locatingGuidedFaces;
@@ -243,6 +248,7 @@ namespace SE_HardwareInserter.AddIn.UI
             _fittingCount = 0;
             _unknownDiameterCount = 0;
             _selectedItem = null;
+            var pendingShapes = new List<LibraryItem>();
             foreach (var item in _library.Items)
             {
                 if (!string.IsNullOrEmpty(_filter) &&
@@ -255,9 +261,24 @@ namespace SE_HardwareInserter.AddIn.UI
                 var fits = true;
                 if (group != null)
                 {
-                    fits = diameter.HasValue && HoleFit.Fits(group.DiameterMm, diameter.Value);
-                    if (!diameter.HasValue) _unknownDiameterCount++;
-                    else if (fits) _fittingCount++;
+                    // Primero el tamaño, que es barato; la forma (tornillo, o tuerca o arandela) se lee
+                    // de la geometría solo de lo que podría entrar, y se guarda para la sesión.
+                    var sizeCandidate = !diameter.HasValue
+                        || HardwareFit.FitsSize(group.Kind, group.DiameterMm, diameter.Value);
+                    var shape = _library.GetShape(item);
+                    if (shape == null)
+                    {
+                        fits = false;
+                        if (sizeCandidate) pendingShapes.Add(item);
+                    }
+                    else
+                    {
+                        var nominal = diameter ?? shape.NominalMm;
+                        fits = nominal.HasValue
+                            && HardwareFit.Fits(group.Kind, group.DiameterMm, shape.Kind, nominal.Value);
+                        if (shape.Kind == HardwareKind.Unknown && sizeCandidate) _unknownDiameterCount++;
+                    }
+                    if (fits) _fittingCount++;
                     if (!fits && onlyFitting) continue;
                 }
 
@@ -281,7 +302,57 @@ namespace SE_HardwareInserter.AddIn.UI
                 _userExpandedFolders,
                 expandAll: forceExpand);
             _treeForceExpanded = forceExpand;
+            _pendingShapes = pendingShapes;
+            if (pendingShapes.Count > 0 && !_library.IsReadingDiameters) ScheduleClassification();
             UpdateUiState();
+        }
+
+        /// <summary>
+        /// Identifica en el hilo de Solid Edge, un archivo cada vez y cediendo el turno entre ellos,
+        /// la forma de los candidatos del grupo elegido. Se detiene si empieza una colocación.
+        /// </summary>
+        private void ScheduleClassification()
+        {
+            if (_classifying || _closed) return;
+            _classifying = true;
+            Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                var changed = false;
+                try
+                {
+                    var items = _pendingShapes.ToList();
+                    _classificationTotal = items.Count;
+                    _classifiedCount = 0;
+                    foreach (var item in items)
+                    {
+                        if (_closed || _busy || _pendingInsertion != null) break;
+                        if (_library.GetShape(item) == null)
+                        {
+                            var shape = HardwareShapeReader.Read(_solidEdgeApp, item.FullPath, _library.GetDiameterMm(item));
+                            _library.SetShape(item, shape);
+                            changed = true;
+                        }
+                        _classifiedCount++;
+                        if (_pendingInsertion == null && !_busy) Status = DescribeFit();
+                        await Dispatcher.Yield(DispatcherPriority.Background);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogError(Guid.NewGuid().ToString("N"), "classify", "Falló la identificación de la librería.", ex, "unavailable", "unavailable");
+                }
+                finally
+                {
+                    _classifying = false;
+                }
+                if (_closed || !changed) return;
+                RefreshTree();
+                if (!_busy && _pendingInsertion == null)
+                {
+                    var fit = DescribeFit();
+                    if (fit.Length > 0) Status = fit;
+                }
+            }), DispatcherPriority.Background);
         }
 
         private static void CaptureExpandedFolders(
@@ -384,24 +455,13 @@ namespace SE_HardwareInserter.AddIn.UI
             {
                 // Exige un ensamblaje guardado antes de activar el comando en Solid Edge.
                 SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
-                var byPart = ScopePartRadio.IsChecked == true;
                 _library.InvalidateDiameters();
-                StartLocate(byPart ? LocateTarget.Part : LocateTarget.Face, guidedFaces: false);
-                Status = byPart
-                    ? T(
-                        "Click the parts that have holes. Right-click or press Enter to finish.",
-                        "Haga clic en las piezas con agujeros. Clic derecho o Intro para terminar.",
-                        "Klik op de onderdelen met gaten. Klik met de rechtermuisknop of druk op Enter om te voltooien.",
-                        "Klik pada bahagian yang mempunyai lubang. Klik kanan atau tekan Enter untuk selesai.")
-                    : T(
-                        "Click a face of each hole; the holes of its feature are taken. " +
-                        "Right-click or press Enter to finish.",
-                        "Haga clic en una cara de cada agujero; se toman los agujeros de su operación. " +
-                        "Clic derecho o Intro para terminar.",
-                        "Klik op een vlak van elk gat; de gaten van de bijbehorende feature worden genomen. " +
-                        "Klik met de rechtermuisknop of druk op Enter om te voltooien.",
-                        "Klik pada muka setiap lubang; lubang-lubang cirinya diambil. " +
-                        "Klik kanan atau tekan Enter untuk selesai.");
+                StartLocate(LocateTarget.Face, guidedFaces: false);
+                Status = T(
+                    "Click in Solid Edge. Right-click or press Enter to finish.",
+                    "Haga clic en Solid Edge. Clic derecho o Intro para terminar.",
+                    "Klik in Solid Edge. Klik met de rechtermuisknop of druk op Enter om te voltooien.",
+                    "Klik dalam Solid Edge. Klik kanan atau tekan Enter untuk selesai.");
             }
             catch (Exception ex)
             {
@@ -455,13 +515,13 @@ namespace SE_HardwareInserter.AddIn.UI
 
         private string DescribeDetectionEnd()
         {
-            if (_holes.Count == 0) return T("Detection finished with no holes.", "Detección terminada sin agujeros.", "Detectie voltooid zonder gaten.", "Pengesanan selesai tanpa lubang.");
+            if (_holes.Count == 0 && _shafts.Count == 0) return T("Selection finished with nothing to place on.", "Selección terminada sin nada donde colocar.", "Selectie voltooid zonder iets om op te plaatsen.", "Pemilihan selesai tanpa apa-apa untuk diletakkan.");
             var fit = DescribeFit();
             return T(
-                    $"Detection finished: {_holes.Count} hole(s). Choose the hardware and click “Accept”.",
-                    $"Detección terminada: {_holes.Count} agujero(s). Elija el hardware y pulse «Aceptar».",
-                    $"Detectie voltooid: {_holes.Count} gat(en). Kies de hardware en klik op „Accepteren”.",
-                    $"Pengesanan selesai: {_holes.Count} lubang. Pilih perkakasan dan klik “Terima”.") +
+                    $"Selection finished: {_holes.Count} hole(s), {_shafts.Count} shaft(s). Choose the hardware and click “Place”.",
+                    $"Selección terminada: {_holes.Count} agujero(s), {_shafts.Count} vástago(s). Elija el hardware y pulse «Colocar».",
+                    $"Selectie voltooid: {_holes.Count} gat(en), {_shafts.Count} schacht(en). Kies de hardware en klik op „Plaatsen”.",
+                    $"Pemilihan selesai: {_holes.Count} lubang, {_shafts.Count} batang. Pilih perkakasan dan klik “Letak”.") +
                 (fit.Length > 0 ? " " + fit : string.Empty);
         }
 
@@ -477,7 +537,14 @@ namespace SE_HardwareInserter.AddIn.UI
                 }
                 if (_busy || _pendingInsertion != null) return;
 
-                var found = _solidEdgeHelper.DetectHoles(_solidEdgeApp, located, out var occupied);
+                var detection = _solidEdgeHelper.DetectTargets(_solidEdgeApp, located);
+                if (detection.Shaft != null)
+                {
+                    AddShaft(detection.Shaft);
+                    return;
+                }
+                var found = detection.Holes;
+                var occupied = detection.OccupiedCount;
                 var occupiedNote = occupied > 0
                     ? T(
                         $" {occupied} hole(s) skipped because they already have hardware.",
@@ -493,29 +560,22 @@ namespace SE_HardwareInserter.AddIn.UI
                             $"Todos esos agujeros ({occupied}) ya tienen hardware colocado.",
                             $"In al die gaten ({occupied}) is al hardware geplaatst.",
                             $"Semua lubang itu ({occupied}) sudah mempunyai perkakasan.")
-                        : ScopePartRadio.IsChecked == true
-                            ? T("That part has no cylindrical holes.", "Esa pieza no tiene agujeros cilíndricos.", "Dat onderdeel heeft geen cilindrische gaten.", "Bahagian itu tidak mempunyai lubang silinder.")
-                            : T(
-                                "That feature contains no holes. Click the wall of the hole or use “Part”.",
-                                "Esa operación no contiene agujeros. Haga clic en la pared del agujero o use «Pieza».",
-                                "Die feature bevat geen gaten. Klik op de wand van het gat of gebruik „Onderdeel”.",
-                                "Ciri itu tidak mengandungi lubang. Klik pada dinding lubang atau gunakan “Bahagian”.");
+                        : T(
+                            "No holes there. Click the wall of a hole, another face of a part (all its holes) or the shank of a bolt.",
+                            "Ahí no hay agujeros. Haga clic en la pared de un agujero, en otra cara de una pieza (todos sus agujeros) o en el vástago de un tornillo.",
+                            "Daar zijn geen gaten. Klik op de wand van een gat, op een ander vlak van een onderdeel (al zijn gaten) of op de schacht van een bout.",
+                            "Tiada lubang di situ. Klik pada dinding lubang, muka lain sesuatu bahagian (semua lubangnya) atau batang bolt.");
                     return;
                 }
 
-                if (_holes.Count > 0 && !string.Equals(
-                        _holes[0].AssemblyFullName,
-                        found[0].AssemblyFullName,
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    ClearHoles();
-                }
+                if (!IsSameAssembly(found[0].AssemblyFullName)) ClearHoles();
 
                 var added = 0;
-                var firstDiameter = found[0].DiameterMm;
+                var firstGroup = HoleGroupItem.KeyFor(found[0].FitKind, found[0].FitDiameterMm);
                 foreach (var hole in found)
                 {
-                    if (_holes.Any(existing => existing.Key == hole.Key))
+                    // El mismo agujero, o la misma pila de piezas detectada desde otra pieza.
+                    if (_holes.Any(existing => existing.StackKeys.Contains(hole.Key) || hole.StackKeys.Contains(existing.Key)))
                     {
                         hole.Dispose();
                     }
@@ -526,7 +586,7 @@ namespace SE_HardwareInserter.AddIn.UI
                     }
                 }
 
-                RefreshHoleGroups(firstDiameter);
+                RefreshHoleGroups(firstGroup);
                 _library.EnsureDiameterIndex();
                 UpdateUiState();
                 var fit = DescribeFit();
@@ -542,23 +602,27 @@ namespace SE_HardwareInserter.AddIn.UI
             }
         }
 
-        private void RefreshHoleGroups(double? preferredDiameterMm)
+        private void RefreshHoleGroups(string? preferredKey)
         {
-            var previous = (HoleGroupsList.SelectedItem as HoleGroupItem)?.DiameterMm;
+            var previous = (HoleGroupsList.SelectedItem as HoleGroupItem)?.Key;
             var groups = _holes
-                .GroupBy(hole => Math.Round(hole.DiameterMm, 2))
-                .OrderBy(group => group.Key)
-                .Select(group => new HoleGroupItem(group.Key, group.ToList()))
+                .GroupBy(hole => (hole.FitKind, Diameter: Math.Round(hole.FitDiameterMm, 2)))
+                .OrderBy(group => group.Key.Diameter)
+                .ThenBy(group => group.Key.FitKind)
+                .Select(group => new HoleGroupItem(group.Key.FitKind, group.Key.Diameter, group.ToList(), Array.Empty<DetectedShaft>()))
+                .Concat(_shafts
+                    .GroupBy(shaft => Math.Round(shaft.DiameterMm, 2))
+                    .OrderBy(group => group.Key)
+                    .Select(group => new HoleGroupItem(FitTargetKind.Shaft, group.Key, Array.Empty<DetectedHole>(), group.ToList())))
                 .ToList();
-            var wanted = preferredDiameterMm ?? previous;
+            var wanted = preferredKey ?? previous;
 
             _refreshingGroups = true;
             try
             {
                 HoleGroupsList.ItemsSource = groups;
                 HoleGroupsList.SelectedItem =
-                    groups.FirstOrDefault(group =>
-                        wanted.HasValue && Math.Abs(group.DiameterMm - Math.Round(wanted.Value, 2)) < 0.005)
+                    groups.FirstOrDefault(group => wanted != null && group.Key == wanted)
                     ?? groups.FirstOrDefault();
             }
             finally
@@ -613,7 +677,36 @@ namespace SE_HardwareInserter.AddIn.UI
 
             foreach (var hole in _holes) hole.Dispose();
             _holes.Clear();
+            foreach (var shaft in _shafts) shaft.Dispose();
+            _shafts.Clear();
             if (!_closed) RefreshHoleGroups(null);
+        }
+
+        private bool IsSameAssembly(string assemblyFullName)
+        {
+            var current = _holes.Select(hole => hole.AssemblyFullName)
+                .Concat(_shafts.Select(shaft => shaft.AssemblyFullName))
+                .FirstOrDefault();
+            return current == null || string.Equals(current, assemblyFullName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Añade un vástago pulsado y lo deja elegido para mostrar sus tuercas y arandelas.</summary>
+        private void AddShaft(DetectedShaft shaft)
+        {
+            if (!IsSameAssembly(shaft.AssemblyFullName)) ClearHoles();
+            var key = HoleGroupItem.KeyFor(FitTargetKind.Shaft, shaft.DiameterMm);
+            var known = _shafts.Any(existing => existing.Key == shaft.Key);
+            if (known) shaft.Dispose();
+            else _shafts.Add(shaft);
+
+            RefreshHoleGroups(key);
+            _library.EnsureDiameterIndex();
+            UpdateUiState();
+            var fit = DescribeFit();
+            Status = (known
+                    ? T("That shaft was already in the list.", "Ese vástago ya estaba en la lista.", "Die schacht stond al in de lijst.", "Batang itu sudah ada dalam senarai.")
+                    : T("Shaft added: choose a nut or washer and click “Place”.", "Vástago añadido: elija una tuerca o arandela y pulse «Colocar».", "Schacht toegevoegd: kies een moer of sluitring en klik op „Plaatsen”.", "Batang ditambah: pilih nat atau sesendal dan klik “Letak”.")) +
+                (fit.Length > 0 ? " " + fit : string.Empty);
         }
 
         private string DescribeFit()
@@ -628,19 +721,33 @@ namespace SE_HardwareInserter.AddIn.UI
                     "Membaca diameter perkakasan dalam pustaka...");
             }
 
-            var diameter = group.DiameterMm.ToString("0.##");
-            var text = T(
-                $"{_fittingCount} library item(s) fit Ø{diameter}.",
-                $"{_fittingCount} elemento(s) de la librería encajan en Ø{diameter}.",
-                $"{_fittingCount} bibliotheekitem(s) passen in Ø{diameter}.",
-                $"{_fittingCount} item pustaka muat pada Ø{diameter}.");
+            if (_classifying && _classifiedCount < _classificationTotal)
+            {
+                return T(
+                    $"Identifying the library hardware ({_classifiedCount} of {_classificationTotal})...",
+                    $"Identificando el hardware de la librería ({_classifiedCount} de {_classificationTotal})...",
+                    $"Hardware in de bibliotheek wordt herkend ({_classifiedCount} van {_classificationTotal})...",
+                    $"Mengenal pasti perkakasan pustaka ({_classifiedCount} daripada {_classificationTotal})...");
+            }
+
+            var text = group.Kind == FitTargetKind.Shaft
+                ? T(
+                    $"{_fittingCount} nut(s) or washer(s) fit {group.ShortLabel}.",
+                    $"{_fittingCount} tuerca(s) o arandela(s) encajan en {group.ShortLabel}.",
+                    $"{_fittingCount} moer(en) of sluitring(en) passen op {group.ShortLabel}.",
+                    $"{_fittingCount} nat atau sesendal muat pada {group.ShortLabel}.")
+                : T(
+                    $"{_fittingCount} bolt(s) fit {group.ShortLabel}.",
+                    $"{_fittingCount} tornillo(s) encajan en {group.ShortLabel}.",
+                    $"{_fittingCount} bout(en) passen in {group.ShortLabel}.",
+                    $"{_fittingCount} bolt muat pada {group.ShortLabel}.");
             if (_unknownDiameterCount > 0)
             {
                 text += T(
-                    $" {_unknownDiameterCount} do not declare their diameter (check “Show the whole library” to see them).",
-                    $" {_unknownDiameterCount} no declaran su diámetro (marque «Mostrar toda la librería» para verlos).",
-                    $" {_unknownDiameterCount} geven hun diameter niet op (vink „Hele bibliotheek tonen” aan om ze te zien).",
-                    $" {_unknownDiameterCount} tidak menyatakan diameternya (tandakan “Papar seluruh pustaka” untuk melihatnya).");
+                    $" {_unknownDiameterCount} could not be identified as a bolt, nut or washer (check “Show the whole library” to see them).",
+                    $" {_unknownDiameterCount} no se pudieron identificar como tornillo, tuerca o arandela (marque «Mostrar toda la librería» para verlos).",
+                    $" {_unknownDiameterCount} konden niet worden herkend als bout, moer of sluitring (vink „Hele bibliotheek tonen” aan om ze te zien).",
+                    $" {_unknownDiameterCount} tidak dapat dikenal pasti sebagai bolt, nat atau sesendal (tandakan “Papar seluruh pustaka” untuk melihatnya).");
             }
             return text;
         }
@@ -797,14 +904,19 @@ namespace SE_HardwareInserter.AddIn.UI
             if (item == null || group == null)
             {
                 Status = T(
-                    "Detect holes and choose a library item.",
-                    "Detecte agujeros y elija un elemento de la librería.",
-                    "Detecteer gaten en kies een item uit de bibliotheek.",
-                    "Kesan lubang dan pilih item daripada pustaka.");
+                    "Select holes or shafts and choose a library item.",
+                    "Seleccione agujeros o vástagos y elija un elemento de la librería.",
+                    "Selecteer gaten of schachten en kies een item uit de bibliotheek.",
+                    "Pilih lubang atau batang dan pilih item daripada pustaka.");
                 return;
             }
 
             StopLocate();
+            if (group.Kind == FitTargetKind.Shaft)
+            {
+                await PlaceOnShaftsAsync(item, group);
+                return;
+            }
             var operationId = Guid.NewGuid().ToString("N");
             var assemblyFullName = "unavailable";
             SetBusy(true);
@@ -835,6 +947,89 @@ namespace SE_HardwareInserter.AddIn.UI
             finally
             {
                 SetBusy(false);
+            }
+        }
+
+        /// <summary>
+        /// Coloca la tuerca o arandela elegida en cada vástago del grupo, contra la cara libre por
+        /// donde sale. Los vástagos se quedan en la lista: una arandela se coloca antes que la tuerca.
+        /// </summary>
+        private async Task PlaceOnShaftsAsync(LibraryItem item, HoleGroupItem group)
+        {
+            var operationId = Guid.NewGuid().ToString("N");
+            var assemblyFullName = "unavailable";
+            var placed = 0;
+            var failures = new List<string>();
+            SetBusy(true);
+            try
+            {
+                var identity = SolidEdgeHelper.GetActiveAssemblyIdentity(_solidEdgeApp);
+                assemblyFullName = identity.FullName;
+                var localCopy = await CopyToAssemblyAsync(item, operationId, identity);
+                if (localCopy == null) return;
+
+                _highlighter.Clear();
+                foreach (var shaft in group.Shafts)
+                {
+                    CapturedHoleGeometry? capture = null;
+                    InsertionSession? session = null;
+                    try
+                    {
+                        capture = _solidEdgeHelper.CreateShaftCapture(_solidEdgeApp, shaft, FlipSideCheckBox.IsChecked == true);
+                        session = _solidEdgeHelper.BeginInsertion(
+                            _solidEdgeApp,
+                            localCopy.LocalPath,
+                            Guid.NewGuid().ToString("N"),
+                            new RingGeometryResolver());
+                        var resolution = session.TryApplyAutomaticConstraints(capture);
+                        if (resolution == AutomaticResolution.Resolved)
+                        {
+                            placed++;
+                        }
+                        else
+                        {
+                            failures.Add(session.LastAutomaticResolutionMessage);
+                            session.Rollback();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        LogError(operationId, "insert", "Falló la colocación en un vástago.", ex, assemblyFullName, localCopy.Sha256);
+                        failures.Add(ex is InsertionOperationException operation && operation.InnerException != null
+                            ? operation.InnerException.Message
+                            : ex.Message);
+                    }
+                    finally
+                    {
+                        session?.Dispose();
+                        capture?.Dispose();
+                    }
+                }
+
+                var text = T(
+                    $"Placed {placed} of {group.Shafts.Count}: {item.Filename}.",
+                    $"Colocados {placed} de {group.Shafts.Count}: {item.Filename}.",
+                    $"{placed} van {group.Shafts.Count} geplaatst: {item.Filename}.",
+                    $"{placed} daripada {group.Shafts.Count} diletakkan: {item.Filename}.");
+                if (failures.Count > 0)
+                {
+                    text += T(
+                        $" {failures.Count} failed: {failures[0]}",
+                        $" {failures.Count} con error: {failures[0]}",
+                        $" {failures.Count} mislukt: {failures[0]}",
+                        $" {failures.Count} gagal: {failures[0]}");
+                }
+                Status = text;
+            }
+            catch (Exception ex)
+            {
+                LogError(operationId, "insert", "Falló la colocación de hardware.", ex, assemblyFullName, "unavailable");
+                ErrorStatus = PlacementErrorPrefix + ": " + ex.Message;
+            }
+            finally
+            {
+                SetBusy(false);
+                UpdateHighlight();
             }
         }
 
@@ -1522,13 +1717,16 @@ namespace SE_HardwareInserter.AddIn.UI
             LibraryTree.IsEnabled = normalControlsEnabled;
             DetectButton.IsEnabled = normalControlsEnabled;
             DetectButton.Content = detecting
-                ? T("Finish detection", "Terminar detección", "Detectie voltooien", "Selesaikan pengesanan")
-                : T("Detect holes", "Detectar agujeros", "Gaten detecteren", "Kesan lubang");
-            ScopeFeatureRadio.IsEnabled = normalControlsEnabled && !detecting;
-            ScopePartRadio.IsEnabled = normalControlsEnabled && !detecting;
+                ? T("Finish selection", "Terminar selección", "Selectie voltooien", "Selesaikan pemilihan")
+                : T("Select holes or shafts", "Seleccionar agujeros o vástagos", "Gaten of schachten selecteren", "Pilih lubang atau batang");
             HoleGroupsList.IsEnabled = normalControlsEnabled;
             FlipSideCheckBox.IsEnabled = normalControlsEnabled;
-            ClearHolesButton.IsEnabled = normalControlsEnabled && _holes.Count > 0;
+            ClearHolesButton.IsEnabled = normalControlsEnabled && (_holes.Count > 0 || _shafts.Count > 0);
+            AcceptButton.Content = group == null
+                ? T("Place", "Colocar", "Plaatsen", "Letak")
+                : group.Kind == FitTargetKind.Shaft
+                    ? T($"Place on {group.ConstrainableCount} shaft(s)", $"Colocar en {group.ConstrainableCount} vástago(s)", $"Plaatsen op {group.ConstrainableCount} schacht(en)", $"Letak pada {group.ConstrainableCount} batang")
+                    : T($"Place in {group.ConstrainableCount} hole(s)", $"Colocar en {group.ConstrainableCount} agujero(s)", $"Plaatsen in {group.ConstrainableCount} gat(en)", $"Letak dalam {group.ConstrainableCount} lubang");
             AcceptButton.IsEnabled = normalControlsEnabled
                 && item != null
                 && group != null
@@ -1540,10 +1738,10 @@ namespace SE_HardwareInserter.AddIn.UI
             if (group == null)
             {
                 SelectionInfo.Text = T(
-                    "Detect holes to place with relationships.",
-                    "Detecte agujeros para colocar con restricciones.",
-                    "Detecteer gaten om met relaties te plaatsen.",
-                    "Kesan lubang untuk meletakkan dengan hubungan.");
+                    "Select holes or shafts in Solid Edge to place with relationships.",
+                    "Seleccione agujeros o vástagos en Solid Edge para colocar con restricciones.",
+                    "Selecteer gaten of schachten in Solid Edge om met relaties te plaatsen.",
+                    "Pilih lubang atau batang dalam Solid Edge untuk meletakkan dengan hubungan.");
             }
             else if (item == null)
             {
@@ -1700,9 +1898,9 @@ namespace SE_HardwareInserter.AddIn.UI
 
                 var capture = _pendingCapture;
                 var affectsPending = capture != null && capture.BelongsTo(theDocument);
-                var affectsHoles = _holes.Count > 0
+                var affectsHoles = (_holes.Count > 0 || _shafts.Count > 0)
                     && theDocument is SolidEdgeAssembly.AssemblyDocument assembly
-                    && string.Equals(assembly.FullName, _holes[0].AssemblyFullName, StringComparison.OrdinalIgnoreCase);
+                    && IsSameAssembly(assembly.FullName);
                 if (!affectsPending && !affectsHoles) return;
 
                 StopLocate();
@@ -1809,21 +2007,54 @@ namespace SE_HardwareInserter.AddIn.UI
         }
     }
 
-    /// <summary>Agujeros detectados del mismo diámetro, tal como se ofrecen en la lista.</summary>
+    /// <summary>
+    /// Agujeros del mismo tipo y diámetro, o vástagos del mismo diámetro, tal como se ofrecen en la
+    /// lista.
+    /// </summary>
     public sealed class HoleGroupItem
     {
-        public HoleGroupItem(double diameterMm, IReadOnlyList<DetectedHole> holes)
+        public HoleGroupItem(
+            FitTargetKind kind,
+            double diameterMm,
+            IReadOnlyList<DetectedHole> holes,
+            IReadOnlyList<DetectedShaft> shafts)
         {
+            Kind = kind;
             DiameterMm = diameterMm;
+            Key = KeyFor(kind, diameterMm);
             Holes = holes ?? throw new ArgumentNullException(nameof(holes));
-            ConstrainableCount = holes.Count(hole => hole.CanBeConstrained);
+            Shafts = shafts ?? throw new ArgumentNullException(nameof(shafts));
+            ConstrainableCount = kind == FitTargetKind.Shaft ? shafts.Count : holes.Count(hole => hole.CanBeConstrained);
 
             var culture = System.Globalization.CultureInfo.CurrentCulture;
-            ShortLabel = string.Format(
-                culture,
-                T("{0} hole(s) Ø{1:0.##}", "{0} agujero(s) Ø{1:0.##}", "{0} gat(en) Ø{1:0.##}", "{0} lubang Ø{1:0.##}"),
-                ConstrainableCount,
-                diameterMm);
+            if (kind == FitTargetKind.Shaft)
+            {
+                ShortLabel = string.Format(
+                    culture,
+                    T("{0} shaft(s) Ø{1:0.##}", "{0} vástago(s) Ø{1:0.##}", "{0} schacht(en) Ø{1:0.##}", "{0} batang Ø{1:0.##}"),
+                    shafts.Count,
+                    diameterMm);
+                var threaded = shafts.Count(shaft => shaft.IsThreaded);
+                Label = string.Format(
+                        culture,
+                        T("Shaft Ø{0:0.##} mm — {1}", "Vástago Ø{0:0.##} mm — {1}", "Schacht Ø{0:0.##} mm — {1}", "Batang Ø{0:0.##} mm — {1}"),
+                        diameterMm,
+                        shafts.Count)
+                    + (threaded > 0 ? T($" ({threaded} threaded)", $" ({threaded} roscado(s))", $" ({threaded} met schroefdraad)", $" ({threaded} berulir)") : string.Empty);
+                return;
+            }
+
+            ShortLabel = kind == FitTargetKind.TappedHole
+                ? string.Format(
+                    culture,
+                    T("{0} tapped hole(s) M{1:0.##}", "{0} agujero(s) roscado(s) M{1:0.##}", "{0} schroefdraadgat(en) M{1:0.##}", "{0} lubang berulir M{1:0.##}"),
+                    ConstrainableCount,
+                    diameterMm)
+                : string.Format(
+                    culture,
+                    T("{0} hole(s) Ø{1:0.##}", "{0} agujero(s) Ø{1:0.##}", "{0} gat(en) Ø{1:0.##}", "{0} lubang Ø{1:0.##}"),
+                    ConstrainableCount,
+                    diameterMm);
             var details = new List<string>();
             var counterbored = holes.Count(hole => hole.HasCounterbore);
             if (counterbored > 0) details.Add(T($"{counterbored} counterbored", $"{counterbored} con refrentado", $"{counterbored} met cilindrische verzinking", $"{counterbored} dengan lubang benam"));
@@ -1836,17 +2067,42 @@ namespace SE_HardwareInserter.AddIn.UI
                     $"{withoutSupport} zonder vlak steunvlak",
                     $"{withoutSupport} tanpa muka sokongan rata"));
             }
-            Label = string.Format(
-                    culture,
-                    T("Ø{0:0.##} mm — {1} hole(s)", "Ø{0:0.##} mm — {1} agujero(s)", "Ø{0:0.##} mm — {1} gat(en)", "Ø{0:0.##} mm — {1} lubang"),
-                    diameterMm,
-                    holes.Count)
+            var stacked = holes.Count(hole => hole.IsStacked);
+            if (stacked > 0)
+            {
+                details.Add(T(
+                    $"{stacked} through stacked parts",
+                    $"{stacked} a través de piezas apiladas",
+                    $"{stacked} door gestapelde onderdelen",
+                    $"{stacked} melalui bahagian bertindan"));
+            }
+            Label = (kind == FitTargetKind.TappedHole
+                    ? string.Format(
+                        culture,
+                        T("Tapped hole M{0:0.##} — {1}", "Agujero roscado M{0:0.##} — {1}", "Schroefdraadgat M{0:0.##} — {1}", "Lubang berulir M{0:0.##} — {1}"),
+                        diameterMm,
+                        holes.Count)
+                    : string.Format(
+                        culture,
+                        T("Hole Ø{0:0.##} mm — {1}", "Agujero Ø{0:0.##} mm — {1}", "Gat Ø{0:0.##} mm — {1}", "Lubang Ø{0:0.##} mm — {1}"),
+                        diameterMm,
+                        holes.Count))
                 + (details.Count > 0 ? " (" + string.Join(", ", details) + ")" : string.Empty);
         }
+
+        /// <summary>Identidad del grupo en la lista: tipo y diámetro.</summary>
+        public static string KeyFor(FitTargetKind kind, double diameterMm) =>
+            kind + "|" + Math.Round(diameterMm, 2).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+        public string Key { get; }
+
+        public FitTargetKind Kind { get; }
 
         public double DiameterMm { get; }
 
         public IReadOnlyList<DetectedHole> Holes { get; }
+
+        public IReadOnlyList<DetectedShaft> Shafts { get; }
 
         /// <summary>Agujeros del grupo con cara de apoyo, que son los que se pueden restringir.</summary>
         public int ConstrainableCount { get; }

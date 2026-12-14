@@ -73,8 +73,8 @@ Requires [Inno Setup 6.7.3+](https://jrsoftware.org/isinfo.php).
 .\dev\check-prerequisites.ps1 -Profile Packaging
 dotnet restore SE_HardwareInserter.slnx --locked-mode
 dotnet build src\SE_HardwareInserter.AddIn\SE_HardwareInserter.AddIn.csproj -c Release -p:Platform=x64 --no-restore
-ISCC.exe /DMyAppVersion=1.0.5 installer\SE_HardwareInserter.iss
-.\dev\smoke-install.ps1 -InstallerPath .\installer\Output\SE_HardwareInserterSetup-1.0.5.exe
+ISCC.exe /DMyAppVersion=1.0.6 installer\SE_HardwareInserter.iss
+.\dev\smoke-install.ps1 -InstallerPath .\installer\Output\SE_HardwareInserterSetup-1.0.6.exe
 .\dev\smoke-uninstall.ps1
 ```
 
@@ -102,7 +102,7 @@ attach it**: if the latest release has none, the check fails silently and nobody
 update. After publishing, check the public file:
 
 ```powershell
-.\dev\New-UpdateManifest.ps1 -InstallerPath .\SE_HardwareInserterSetup-1.0.5.exe -CheckPublished
+.\dev\New-UpdateManifest.ps1 -InstallerPath .\SE_HardwareInserterSetup-1.0.6.exe -CheckPublished
 ```
 
 `release.yml` writes and attaches it for signed releases, with the `v` tag.

@@ -83,7 +83,48 @@ namespace SE_HardwareInserter.SolidEdge
                 origin,
                 extentStart,
                 extentEnd,
-                isOuter);
+                isOuter,
+                TryReadThreadDiameterMm(face));
+        }
+
+        /// <summary>
+        /// Diámetro nominal de la rosca de la operación que creó la cara (agujero roscado o rosca
+        /// cosmética), o null si no tiene. Se lee de <c>HoleData.ThreadExternalDiameter</c>, en metros.
+        /// </summary>
+        public static double? TryReadThreadDiameterMm(Face face)
+        {
+            object? parent = null;
+            object? holeData = null;
+            try
+            {
+                parent = face.Parent;
+                if (parent == null || parent is Body) return null;
+                holeData = parent.GetType().InvokeMember(
+                    "HoleData", System.Reflection.BindingFlags.GetProperty, null, parent, null);
+                if (holeData == null) return null;
+                var description = Convert.ToString(holeData.GetType().InvokeMember(
+                    "ThreadDescription", System.Reflection.BindingFlags.GetProperty, null, holeData, null),
+                    System.Globalization.CultureInfo.InvariantCulture);
+                if (string.IsNullOrWhiteSpace(description)) return null;
+                var external = Convert.ToDouble(holeData.GetType().InvokeMember(
+                    "ThreadExternalDiameter", System.Reflection.BindingFlags.GetProperty, null, holeData, null),
+                    System.Globalization.CultureInfo.InvariantCulture) * MetresToMillimetres;
+                return external > 0 && !double.IsInfinity(external) ? external : (double?)null;
+            }
+            catch (Exception ex) when (
+                ex is COMException ||
+                ex is System.Reflection.TargetInvocationException ||
+                ex is MissingMemberException ||
+                ex is InvalidCastException ||
+                ex is FormatException)
+            {
+                return null;
+            }
+            finally
+            {
+                ComInterop.ReleaseOwned(ref holeData);
+                ComInterop.ReleaseOwned(ref parent);
+            }
         }
 
         /// <summary>
@@ -139,6 +180,16 @@ namespace SE_HardwareInserter.SolidEdge
                 (direction.X * matrix[0]) + (direction.Y * matrix[4]) + (direction.Z * matrix[8]),
                 (direction.X * matrix[1]) + (direction.Y * matrix[5]) + (direction.Z * matrix[9]),
                 (direction.X * matrix[2]) + (direction.Y * matrix[6]) + (direction.Z * matrix[10]));
+
+        /// <summary>Transforma un punto en mm de la pieza al ensamblaje con la matriz de la occurrence.</summary>
+        public static GeometryVector3 TransformPoint(double[] matrix, GeometryVector3 point)
+        {
+            var direction = TransformDirection(matrix, point);
+            return new GeometryVector3(
+                direction.X + (matrix[12] * MetresToMillimetres),
+                direction.Y + (matrix[13] * MetresToMillimetres),
+                direction.Z + (matrix[14] * MetresToMillimetres));
+        }
 
         public static int? TryReadLoopCount(Face face)
         {
